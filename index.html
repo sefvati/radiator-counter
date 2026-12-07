@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123047">
+<title>رادیاتور شمار - نسخه ۲</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>رادیاتور شمار</h1><p>نسخه ۲ · ثبت نمونه برای هوش مصنوعی</p></header>
+<main>
+<nav class="tabs">
+<button class="tab active" data-tab="countTab">شمارش</button>
+<button class="tab" data-tab="datasetTab">آماده‌سازی هوش مصنوعی</button>
+<button class="tab" data-tab="historyTab">گزارش‌ها</button>
+</nav>
+
+<section id="countTab" class="tabpage active">
+<div class="panel">
+<label for="operation">نوع عملیات</label>
+<select id="operation"><option>ورودی کوره</option><option>بسته‌بندی</option><option>شمارش عمومی</option></select>
+<div class="camera-wrap"><video id="video" autoplay playsinline muted></video><div id="cameraHint">برای شروع دوربین را فعال کنید.</div></div>
+<div class="actions">
+<button id="startCamera">فعال‌سازی دوربین</button>
+<button id="captureCount" class="secondary" disabled>گرفتن عکس</button>
+<button id="stopCamera" class="secondary" disabled>خاموش کردن</button>
+</div>
+<p class="note">شمارش خودکار رادیاتور هنوز فعال نیست. تا زمان آموزش مدل اختصاصی، تعداد را دستی ثبت کنید.</p>
+</div>
+<div class="panel centered">
+<div>تعداد ثبت‌شده</div><div id="count" class="count">0</div>
+<div class="actions"><button id="plus">＋ افزودن</button><button id="minus" class="secondary">− کم‌کردن</button><button id="reset" class="danger">صفر کردن</button></div>
+<label for="adjust">اصلاح مستقیم تعداد</label><input id="adjust" type="number" min="0" value="0" inputmode="numeric">
+<button id="applyAdjust" class="secondary full">اعمال تعداد</button>
+</div>
+<div class="panel">
+<label for="memo">یادداشت</label><input id="memo" placeholder="مثلاً شیفت صبح یا مدل رادیاتور">
+<button id="saveRecord" class="full">ذخیره عملیات</button>
+</div>
+</section>
+
+<section id="datasetTab" class="tabpage">
+<div class="panel">
+<h2>جمع‌آوری تصاویر رادیاتور</h2>
+<p>برای آموزش مدل اختصاصی، از رادیاتورها در حالت‌های مختلف عکس بگیرید: ایستاده، خوابیده، کنار هم، روی نوار نقاله و با زاویه‌های متفاوت.</p>
+<div class="camera-wrap"><video id="datasetVideo" autoplay playsinline muted></video><div id="datasetHint">دوربین را برای ثبت نمونه فعال کنید.</div></div>
+<div class="actions">
+<button id="datasetCamera">فعال‌سازی دوربین</button>
+<button id="addSample" class="secondary" disabled>ثبت تصویر نمونه</button>
+<button id="datasetStop" class="secondary" disabled>خاموش کردن</button>
+</div>
+<label for="sampleType">وضعیت نمونه</label>
+<select id="sampleType"><option>رادیاتور ایستاده</option><option>رادیاتور خوابیده</option><option>چند رادیاتور کنار هم</option><option>روی نوار نقاله</option><option>ورودی کوره</option><option>بسته‌بندی</option><option>سایر حالت‌ها</option></select>
+<p id="sampleCount" class="sample-count">۰ تصویر در آرشیو نمونه‌ها</p>
+<div id="sampleList" class="sample-list"></div>
+<button id="exportDataset" class="full">خروجی آرشیو نمونه‌ها (ZIP)</button>
+<button id="clearDataset" class="danger full">پاک کردن آرشیو نمونه‌ها</button>
+</div>
+<div class="panel">
+<h2>راهنمای جمع‌آوری داده</h2>
+<ul>
+<li>در هر عکس تا حد امکان تمام بدنه رادیاتور دیده شود.</li>
+<li>از فاصله‌ها و زاویه‌های مختلف عکس بگیرید.</li>
+<li>عکس تار یا خیلی تاریک ثبت نکنید.</li>
+<li>اگر چند رادیاتور کنار هم هستند، همه در کادر باشند.</li>
+<li>برای شمارش روی نوار نقاله، از چند لحظه و فاصله متفاوت نمونه تهیه کنید.</li>
+</ul>
+<p class="note">تصاویر فقط در حافظه همین مرورگر ذخیره می‌شوند. خروجی ZIP را در جای امن نگه دارید؛ پاک کردن داده‌های مرورگر ممکن است آرشیو را حذف کند.</p>
+</div>
+</section>
+
+<section id="historyTab" class="tabpage">
+<div class="panel">
+<div class="section-head"><h2>سوابق عملیات</h2><button id="exportCsv" class="secondary">خروجی CSV</button></div>
+<div id="records" class="records">هنوز گزارشی ذخیره نشده است.</div>
+<button id="clearRecords" class="danger full">پاک کردن سوابق</button>
+</div>
+</section>
+</main>
+<footer>نسخه آزمایشی · شمارش خودکار نیازمند مدل آموزش‌دیده است.</footer>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="app.js"></script>
+</body></html>
