@@ -25,3 +25,11 @@ python ai/model_qa/validate_predictions.py path/to/best.onnx path/to/images
 5. latency و پایداری باید روی Redmi Note 13 نیز اندازه‌گیری شود.
 
 **محدودیت:** این ابزارها مدل آموزش نمی‌دهند و گزارش tensor یا benchmark مصنوعی، دقت تشخیص را ثابت نمی‌کند. benchmark رایانه نیز معادل سرعت گوشی نیست.
+
+
+## ممیزی دیتاست پیش از آموزش
+ابتدا دیتاست YOLO را با ابزار زیر بررسی کنید:
+```bash
+python ai/model_qa/audit_dataset.py ./dataset --classes 1
+```
+راهنمای برچسب‌گذاری و ساختار دیتاست در `ai/DATASET_GUIDE_FA.md` قرار دارد.
