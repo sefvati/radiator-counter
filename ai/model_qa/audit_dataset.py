@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 
 from PIL import Image
@@ -68,13 +69,26 @@ def audit_split(root, split, class_count):
                 continue
             if cls < 0 or cls >= class_count:
                 result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
-            if not all(0.0 <= v <= 1.0 for v in (x, y, w, h)):
+            values = (x, y, w, h)
+            valid = True
+            if not all(math.isfinite(v) for v in values):
+                result["issues"].append(f"{label_path}:{line_no}: coordinates must be finite numbers")
+                valid = False
+            if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in values):
                 result["issues"].append(f"{label_path}:{line_no}: normalized values must be within 0..1")
+                valid = False
+            if cls < 0 or cls >= class_count:
+                result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
+                valid = False
             if w <= 0 or h <= 0:
                 result["issues"].append(f"{label_path}:{line_no}: box width and height must be positive")
-            if x - w / 2 < -1e-6 or y - h / 2 < -1e-6 or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6:
-                result["issues"].append(f"{label_path}:{line_no}: box extends outside image")
-            result["boxes"] += 1
+                valid = False
+            if w > 0 and h > 0 and all(math.isfinite(v) for v in values):
+                if x - w / 2 < -1e-6 or y - h / 2 < -1e-6 or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6:
+                    result["issues"].append(f"{label_path}:{line_no}: box extends outside image")
+                    valid = False
+            if valid:
+                result["boxes"] += 1
     return result
 
 
