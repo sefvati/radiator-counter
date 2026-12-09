@@ -58,7 +58,6 @@ def audit_split(root, split, class_count):
             result["negative_images"] += 1
             continue
 
-        result["positive_images"] += 1
         valid_boxes_in_image = 0
         for line_no, line in enumerate(lines, 1):
             parts = line.split()
@@ -97,6 +96,8 @@ def audit_split(root, split, class_count):
         if valid_boxes_in_image:
             result["images_with_valid_boxes"] += 1
 
+    result["positive_images"] = result["images_with_valid_boxes"]
+    result["negative_images"] = result["negative_images"]
     return result
 
 
@@ -111,20 +112,50 @@ def main():
 
     splits = [audit_split(args.dataset, name, args.classes) for name in ("train", "val")]
     overlap = set(splits[0]["hashes"]) & set(splits[1]["hashes"])
-    issues = [f"Exact duplicate image appears in train and val: {splits[0]['hashes'][h]} / {splits[1]['hashes'][h]}" for h in sorted(overlap)]
+    issues = [
+        f"Exact duplicate image appears in train and val: {splits[0]['hashes'][h]} / {splits[1]['hashes'][h]}"
+        for h in sorted(overlap)
+    ]
     issues.extend(issue for split in splits for issue in split["issues"])
+
+    for split in splits:
+        if split["images"] == 0:
+            issues.append(f"{split['split']} split contains no readable dataset images.")
+        if split["images_with_valid_boxes"] == 0:
+            issues.append(
+                f"{split['split']} split contains no image with a valid radiator bounding box."
+            )
+
+    summary_splits = []
+    for split in splits:
+        summary_splits.append({
+            key: value for key, value in split.items() if key != "hashes"
+        })
+    total_images = sum(split["images"] for split in splits)
+    total_boxes = sum(split["boxes"] for split in splits)
     report = {
         "dataset": str(args.dataset),
         "class_count": args.classes,
-        "splits": [{k: v for k, v in split.items() if k != "hashes"} for split in splits],
+        "splits": summary_splits,
+        "totals": {
+            "images": total_images,
+            "positive_images": sum(split["images_with_valid_boxes"] for split in splits),
+            "negative_images": sum(split["negative_images"] for split in splits),
+            "valid_boxes": total_boxes,
+            "average_boxes_per_positive_image": (
+                round(total_boxes / sum(split["images_with_valid_boxes"] for split in splits), 3)
+                if sum(split["images_with_valid_boxes"] for split in splits) else 0
+            ),
+        },
         "train_val_exact_duplicate_count": len(overlap),
         "issues": issues,
-        "ready_for_training": not issues and all(
-            split["images"] > 0 and split["images_with_valid_boxes"] + split["negative_images"] > 0
-            for split in splits
+        "ready_for_training": not issues,
+        "note": (
+            "This checks file/label integrity and requires positive images in both splits; "
+            "it cannot verify that boxes correctly cover every radiator."
         ),
-        "note": "This checks file/label integrity only; it cannot verify that boxes tightly and correctly cover every radiator."
     }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "issues"}, indent=2, ensure_ascii=False))
     print(f"Issues: {len(issues)} | report: {args.output}")
