@@ -16,7 +16,7 @@ const base = {
 };
 
 test("decodes a valid radiator box", () => {
-  const result = decodeYolo26([[10, 20, 110, 220, 0.9, 0]], base);
+  const result = decodeYolo26([[[10, 20, 110, 220, 0.9, 0]]], base);
   assert.equal(result.length, 1);
   assert.deepEqual(
     { x: result[0].x, y: result[0].y, width: result[0].width, height: result[0].height },
@@ -25,15 +25,12 @@ test("decodes a valid radiator box", () => {
 });
 
 test("filters low confidence and other classes", () => {
-  const result = decodeYolo26([
-    [0, 0, 20, 20, 0.2, 0],
-    [0, 0, 20, 20, 0.95, 1],
-  ], base);
+  const result = decodeYolo26([[[0, 0, 20, 20, 0.2, 0], [0, 0, 20, 20, 0.95, 1]]], base);
   assert.equal(result.length, 0);
 });
 
 test("reverses letterbox padding and scale", () => {
-  const result = decodeYolo26([[160, 80, 480, 400, 0.8, 0]], {
+  const result = decodeYolo26([[[160, 80, 480, 400, 0.8, 0]]], {
     ...base,
     inputWidth: 640,
     inputHeight: 640,
