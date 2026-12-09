@@ -83,6 +83,8 @@ test("keeps two separated moving objects in distinct tracks", () => {
   const ids = first.activeTracks.map(t => t.id).sort((a, b) => a - b);
   const next = counter.update([boxAt(65, 110), boxAt(175, 110)]);
   assert.deepEqual(next.activeTracks.map(t => t.id).sort((a, b) => a - b), ids);
+  counter.update([boxAt(67, 150), boxAt(173, 150)]);
+  counter.update([boxAt(69, 190), boxAt(171, 190)]);
   const crossed = counter.update([boxAt(70, 220), boxAt(170, 220)]);
   assert.equal(crossed.total, 2);
 });
