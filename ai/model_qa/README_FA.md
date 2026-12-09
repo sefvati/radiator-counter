@@ -17,15 +17,15 @@ python ai/model_qa/check_onnx_contract.py ai/artifacts/radiator_detector.onnx --
 python ai/model_qa/inspect_model.py path/to/best.onnx
 python ai/model_qa/benchmark_model.py path/to/best.onnx --runs 100
 python ai/model_qa/validate_predictions.py path/to/best.onnx path/to/images
-``
+```
 ابزار `validate_predictions.py` فقط شکل و دامنه tensor را گزارش می‌کند؛ mAP یا precision/recall محاسبه نمی‌کند.
 
 ## ممیزی ماشینی دیتاست
 ابتدا دیتاست YOLO را بررسی کنید:
 ```bash
 python ai/model_qa/audit_dataset.py ./dataset --classes 1
-``
-این ابزار سلامت تصویر، فایل برچسب، قالب، کلاس، مختصات، کادرهای خارج از تصویر و تکرار دقیق بین train و val را بررسی می‌کند.
+```
+این ابزار سلامت تصویر، فایل برچسب، قالب، کلاس، مختصات، کادرهای خارج از تصویر و تکرار دقیق بین train و val را بررسی می‌کند. همچنین وجود دست‌کم یک تصویر مثبت دارای کادر معتبر را در هر دو split آموزش و اعتبارسنجی الزامی می‌کند؛ split صرفاً منفی برای آموزش detector پذیرفته نمی‌شود. گزارش JSON شامل تعداد تصاویر مثبت/منفی، تعداد کادرهای معتبر و میانگین کادر در هر تصویر مثبت است.
 
 ## بازبینی بصری کادرها
 برای دیدن کادرهای برچسب‌گذاری‌شده روی تصاویر و ساخت گالری HTML:
@@ -41,7 +41,7 @@ python -m compileall -q ai
 python -m unittest ai.model_qa.test_audit_dataset -v
 python -m unittest ai.model_qa.test_visualize_dataset -v
 python -m unittest ai.model_qa.test_check_onnx_contract -v
-``
+```
 همین آزمون‌ها در GitHub Actions اجرا می‌شوند.
 
 ## معیار پذیرش مدل
