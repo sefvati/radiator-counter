@@ -27,3 +27,153 @@ $("clearDataset").onclick=async()=>{if(confirm("تمام تصاویر آرشیو
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.tabpage").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active");});
 renderCount();renderRecords();renderSamples();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+
+
+// --- Experimental live AI integration (requires a compatible trained ONNX file) ---
+let aiDetector = null;
+let aiTracker = null;
+let aiLoopRunning = false;
+let aiModelUrl = null;
+let aiBusy = false;
+let aiLastDetections = [];
+
+function setAiStatus(message, isError = false) {
+  const el = $("aiStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.dataset.state = isError ? "error" : "normal";
+}
+
+function drawAiOverlay() {
+  const canvas = $("aiOverlay"), video = $("video");
+  if (!canvas || !video || !video.videoWidth) return;
+  const w = video.videoWidth, h = video.videoHeight;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#35d07f";
+  ctx.lineWidth = Math.max(2, w / 500);
+  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+  ctx.font = `bold ${Math.max(14, w / 45)}px Arial`;
+  ctx.fillStyle = "#35d07f";
+  for (const d of aiLastDetections) {
+    ctx.strokeRect(d.x, d.y, d.width, d.height);
+    ctx.fillText(`رادیاتور ${Math.round(d.score * 100)}٪`, d.x, Math.max(18, d.y - 5));
+  }
+}
+
+async function loadOrtRuntime() {
+  if (window.ort?.InferenceSession) return window.ort;
+  setAiStatus("در حال دریافت موتور ONNX Runtime Web…");
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.webgpu.min.js";
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("دریافت ONNX Runtime Web از CDN ناموفق بود."));
+    document.head.appendChild(script);
+  });
+  if (!window.ort?.InferenceSession) throw new Error("کتابخانه ONNX Runtime بارگذاری شد اما API آن در دسترس نیست.");
+  return window.ort;
+}
+
+async function stopAi() {
+  aiLoopRunning = false;
+  aiBusy = false;
+  $("stopAi").disabled = true;
+  if (aiDetector) {
+    try { await aiDetector.dispose(); } catch (_) {}
+    aiDetector = null;
+  }
+  if (aiTracker) { aiTracker.reset(); aiTracker = null; }
+  aiLastDetections = [];
+  drawAiOverlay();
+}
+
+async function startAiLoop() {
+  const video = $("video");
+  if (!aiDetector || !countStream || aiLoopRunning || !video.videoWidth) return;
+  const { RadiatorLineCounter } = await import("./ai/web/line-counter.js");
+  aiTracker = new RadiatorLineCounter({
+    line: { x1: 0, y1: video.videoHeight / 2, x2: video.videoWidth, y2: video.videoHeight / 2 },
+    maxDistance: Math.max(60, video.videoWidth * 0.09),
+    maxMissedFrames: 10,
+    minConfidence: 0.4,
+    direction: "both"
+  });
+  aiLoopRunning = true;
+  $("stopAi").disabled = false;
+  setAiStatus("مدل آماده است؛ تشخیص زنده فعال شد.");
+  const loop = async () => {
+    if (!aiLoopRunning || !countStream || !aiDetector) return;
+    if (aiBusy) { setTimeout(loop, 80); return; }
+    aiBusy = true;
+    const started = performance.now();
+    try {
+      aiLastDetections = await aiDetector.detect(video);
+      const result = aiTracker.update(aiLastDetections);
+      count = result.total;
+      renderCount();
+      drawAiOverlay();
+      $("aiMetrics").textContent = `تشخیص: ${aiLastDetections.length} | ردیابی فعال: ${result.activeTracks.length} | زمان پردازش: ${Math.round(performance.now() - started)} ms`;
+      setAiStatus("تشخیص خودکار فعال است؛ شمارش هنگام عبور از خط سبز انجام می‌شود.");
+    } catch (error) {
+      aiLoopRunning = false;
+      setAiStatus("خطا در اجرای مدل: " + (error?.message || error), true);
+      $("stopAi").disabled = true;
+    } finally {
+      aiBusy = false;
+    }
+    if (aiLoopRunning) setTimeout(loop, 120);
+  };
+  loop();
+}
+
+$("modelFile").addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  await stopAi();
+  if (aiModelUrl) URL.revokeObjectURL(aiModelUrl);
+  aiModelUrl = URL.createObjectURL(file);
+  try {
+    const [{ RadiatorOnnxDetector }, ort] = await Promise.all([
+      import("./ai/web/radiator-inference.js"),
+      loadOrtRuntime()
+    ]);
+    setAiStatus("در حال بارگذاری مدل ONNX…");
+    aiDetector = new RadiatorOnnxDetector({
+      ort,
+      modelUrl: aiModelUrl,
+      confidenceThreshold: 0.4,
+      inputSize: 640
+    });
+    await aiDetector.load();
+    setAiStatus("مدل بارگذاری شد. برای شروع تشخیص، دوربین را روشن کنید.");
+    if (countStream) await startAiLoop();
+  } catch (error) {
+    aiDetector = null;
+    setAiStatus("بارگذاری مدل ناموفق بود: " + (error?.message || error), true);
+  }
+});
+
+$("stopAi").addEventListener("click", stopAi);
+const originalStopCamera = stop;
+stop = function(which) {
+  if (which === "count") {
+    stopAi();
+    const canvas = $("aiOverlay");
+    if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
+  return originalStopCamera(which);
+};
+const originalStartCamera = start;
+start = async function(which) {
+  await originalStartCamera(which);
+  if (which === "count" && countStream && aiDetector) {
+    const video = $("video");
+    if (video.readyState >= 2) await startAiLoop();
+    else video.addEventListener("loadeddata", () => startAiLoop(), { once: true });
+  }
+};
