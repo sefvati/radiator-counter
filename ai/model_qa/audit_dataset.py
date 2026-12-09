@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Audit a YOLO detection dataset before training."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+from PIL import Image
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def audit_split(root, split, class_count):
+    image_dir = root / "images" / split
+    label_dir = root / "labels" / split
+    result = {"split": split, "images": 0, "positive_images": 0,
+              "negative_images": 0, "boxes": 0, "issues": [], "hashes": {}}
+    if not image_dir.is_dir():
+        result["issues"].append(f"Missing directory: {image_dir}")
+        return result
+
+    images = sorted(p for p in image_dir.rglob("*") if p.suffix.lower() in IMAGE_EXTS)
+    result["images"] = len(images)
+    for image_path in images:
+        relative = image_path.relative_to(image_dir)
+        label_path = (label_dir / relative).with_suffix(".txt")
+        try:
+            with Image.open(image_path) as image:
+                width, height = image.size
+                image.verify()
+            if width < 2 or height < 2:
+                raise ValueError("Image dimensions are too small")
+        except Exception as exc:
+            result["issues"].append(f"Unreadable image {relative}: {exc}")
+            continue
+
+        digest = sha256(image_path)
+        result["hashes"][digest] = str(relative)
+        if not label_path.exists():
+            result["issues"].append(f"Missing label file: {label_path}")
+            continue
+
+        lines = [line.strip() for line in label_path.read_text(encoding="utf-8").splitlines()
+                 if line.strip()]
+        if not lines:
+            result["negative_images"] += 1
+            continue
+
+        result["positive_images"] += 1
+        for line_no, line in enumerate(lines, 1):
+            parts = line.split()
+            if len(parts) != 5:
+                result["issues"].append(f"{label_path}:{line_no}: expected 5 values, got {len(parts)}")
+                continue
+            try:
+                cls = int(parts[0])
+                x, y, w, h = map(float, parts[1:])
+            except ValueError:
+                result["issues"].append(f"{label_path}:{line_no}: non-numeric label")
+                continue
+            if cls < 0 or cls >= class_count:
+                result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
+            if not all(0.0 <= v <= 1.0 for v in (x, y, w, h)):
+                result["issues"].append(f"{label_path}:{line_no}: normalized values must be within 0..1")
+            if w <= 0 or h <= 0:
+                result["issues"].append(f"{label_path}:{line_no}: box width and height must be positive")
+            if x - w / 2 < -1e-6 or y - h / 2 < -1e-6 or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6:
+                result["issues"].append(f"{label_path}:{line_no}: box extends outside image")
+            result["boxes"] += 1
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dataset", type=Path, help="YOLO dataset root with images/ and labels/")
+    parser.add_argument("--classes", type=int, default=1, help="Number of classes (radiator dataset: 1)")
+    parser.add_argument("--output", type=Path, default=Path("dataset_audit.json"))
+    args = parser.parse_args()
+    if args.classes < 1:
+        parser.error("--classes must be >= 1")
+
+    splits = [audit_split(args.dataset, name, args.classes) for name in ("train", "val")]
+    overlap = set(splits[0]["hashes"]) & set(splits[1]["hashes"])
+    issues = [f"Exact duplicate image appears in train and val: {splits[0]['hashes'][h]} / {splits[1]['hashes'][h]}" for h in sorted(overlap)]
+    issues.extend(issue for split in splits for issue in split["issues"])
+    report = {
+        "dataset": str(args.dataset),
+        "class_count": args.classes,
+        "splits": [{k: v for k, v in split.items() if k != "hashes"} for split in splits],
+        "train_val_exact_duplicate_count": len(overlap),
+        "issues": issues,
+        "ready_for_training": not issues and all(split["images"] > 0 for split in splits),
+        "note": "This checks file/label integrity only; it cannot verify that boxes tightly and correctly cover every radiator."
+    }
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: v for k, v in report.items() if k != "issues"}, indent=2, ensure_ascii=False))
+    print(f"Issues: {len(issues)} | report: {args.output}")
+    raise SystemExit(1 if issues else 0)
+
+
+if __name__ == "__main__":
+    main()
