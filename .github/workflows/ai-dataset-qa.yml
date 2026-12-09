@@ -1,0 +1,32 @@
+name: AI Dataset QA Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ai/model_qa/**"
+      - ".github/workflows/ai-dataset-qa.yml"
+  pull_request:
+    paths:
+      - "ai/model_qa/**"
+      - ".github/workflows/ai-dataset-qa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dataset-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install audit dependency
+        run: python -m pip install Pillow
+      - name: Compile AI Python tools
+        run: python -m compileall -q ai
+      - name: Test dataset audit
+        run: python -m unittest ai.model_qa.test_audit_dataset -v
