@@ -4,8 +4,8 @@
  * Expected export: Ultralytics YOLO26 detect, ONNX, fixed NCHW input, nms=False.
  * Expected output: [1, maxDet, 6] rows: x1,y1,x2,y2,confidence,classId.
  *
- * This module is deliberately not wired into the production page until a real
- * trained checkpoint is exported and its metadata/output are verified.
+ * The experimental main-page integration can load a user-selected ONNX file.
+ * A real radiator-trained checkpoint and output verification are still required.
  */
 
 export function decodeYolo26(output, options = {}) {
