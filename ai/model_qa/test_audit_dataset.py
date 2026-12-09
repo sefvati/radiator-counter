@@ -43,18 +43,35 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(result["images"], 2)
         self.assertEqual(result["positive_images"], 1)
         self.assertEqual(result["negative_images"], 1)
+        self.assertEqual(result["images_with_valid_boxes"], 1)
         self.assertEqual(result["boxes"], 1)
         self.assertEqual(result["issues"], [])
 
-    def test_nan_and_invalid_boxes_are_not_counted(self):
+    def test_invalid_boxes_are_not_counted_and_class_error_is_single(self):
         self.add_image("train")
         self.add_label("train", "sample.jpg",
                        "0 nan 0.5 0.2 0.2\n0 0.5 0.5 0 0.2\n1 0.5 0.5 0.2 0.2\n")
         result = audit_split(self.root, "train", 1)
         self.assertEqual(result["boxes"], 0)
+        self.assertEqual(result["images_with_valid_boxes"], 0)
+        self.assertEqual(sum("class id" in issue for issue in result["issues"]), 1)
         self.assertTrue(any("finite numbers" in issue for issue in result["issues"]))
         self.assertTrue(any("positive" in issue for issue in result["issues"]))
-        self.assertTrue(any("class id" in issue for issue in result["issues"]))
+
+    def test_box_crossing_image_boundary_is_rejected(self):
+        self.add_image("train")
+        self.add_label("train", "sample.jpg", "0 0.1 0.5 0.4 0.4\n")
+        result = audit_split(self.root, "train", 1)
+        self.assertEqual(result["boxes"], 0)
+        self.assertTrue(any("extends outside image" in issue for issue in result["issues"]))
+
+    def test_malformed_line_does_not_make_image_valid(self):
+        self.add_image("train")
+        self.add_label("train", "sample.jpg", "0 0.5 0.5 0.3\n")
+        result = audit_split(self.root, "train", 1)
+        self.assertEqual(result["positive_images"], 1)
+        self.assertEqual(result["images_with_valid_boxes"], 0)
+        self.assertEqual(result["boxes"], 0)
 
     def test_missing_label_is_reported(self):
         self.add_image("train")
