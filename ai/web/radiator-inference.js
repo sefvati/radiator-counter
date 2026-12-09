@@ -42,7 +42,7 @@ export function decodeYolo26(output, options = {}) {
     }
   } else {
     rows = output;
-    while (Array.isArray(rows) && rows.length === 1 && Array.isArray(rows[0])) rows = rows[0];
+    if (Array.isArray(rows) && rows.length === 1 && Array.isArray(rows[0])) rows = rows[0];
   }
 
   if (!Array.isArray(rows)) throw new TypeError("Unsupported YOLO26 output layout.");
