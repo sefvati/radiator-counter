@@ -1,0 +1,157 @@
+/**
+ * Browser-side inference adapter for a single-class YOLO26 detection ONNX export.
+ *
+ * Expected export: Ultralytics YOLO26 detect, ONNX, fixed NCHW input, nms=False.
+ * Expected output: [1, maxDet, 6] rows: x1,y1,x2,y2,confidence,classId.
+ *
+ * This module is deliberately not wired into the production page until a real
+ * trained checkpoint is exported and its metadata/output are verified.
+ */
+
+export function decodeYolo26(output, options = {}) {
+  const {
+    inputWidth,
+    inputHeight,
+    originalWidth,
+    originalHeight,
+    scale,
+    padX = 0,
+    padY = 0,
+    confidenceThreshold = 0.35,
+    classId = 0,
+  } = options;
+
+  if (!output || typeof output.length !== "number") {
+    throw new TypeError("Model output must be a flat or nested numeric tensor.");
+  }
+  for (const [name, value] of Object.entries({
+    inputWidth, inputHeight, originalWidth, originalHeight, scale,
+  })) {
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new TypeError(`Invalid ${name}: expected a positive number.`);
+    }
+  }
+
+  // Accept a Float32Array, or the common [1, detections, 6] nested array.
+  let rows;
+  if (ArrayBuffer.isView(output)) {
+    if (output.length % 6 !== 0) throw new Error("YOLO26 output length must be divisible by 6.");
+    rows = [];
+    for (let i = 0; i < output.length; i += 6) {
+      rows.push([output[i], output[i + 1], output[i + 2], output[i + 3], output[i + 4], output[i + 5]]);
+    }
+  } else {
+    rows = output;
+    while (Array.isArray(rows) && rows.length === 1 && Array.isArray(rows[0])) rows = rows[0];
+  }
+
+  if (!Array.isArray(rows)) throw new TypeError("Unsupported YOLO26 output layout.");
+  const detections = [];
+  for (const row of rows) {
+    if (!row || row.length < 6) continue;
+    const [x1, y1, x2, y2, score, rawClass] = row;
+    if (![x1, y1, x2, y2, score, rawClass].every(Number.isFinite)) continue;
+    if (Math.round(rawClass) !== classId || score < confidenceThreshold) continue;
+
+    // Undo letterbox: model coordinates -> original image coordinates.
+    const left = Math.max(0, Math.min(originalWidth, (x1 - padX) / scale));
+    const top = Math.max(0, Math.min(originalHeight, (y1 - padY) / scale));
+    const right = Math.max(0, Math.min(originalWidth, (x2 - padX) / scale));
+    const bottom = Math.max(0, Math.min(originalHeight, (y2 - padY) / scale));
+    if (right <= left || bottom <= top) continue;
+
+    detections.push({
+      classId,
+      label: "radiator",
+      score,
+      x: left,
+      y: top,
+      width: right - left,
+      height: bottom - top,
+      x1: left,
+      y1: top,
+      x2: right,
+      y2: bottom,
+    });
+  }
+  return detections;
+}
+
+export class RadiatorOnnxDetector {
+  constructor({ ort, modelUrl, confidenceThreshold = 0.35, inputSize = 640 }) {
+    if (!ort?.InferenceSession || !ort?.Tensor) {
+      throw new TypeError("Pass ONNX Runtime Web as the ort dependency.");
+    }
+    this.ort = ort;
+    this.modelUrl = modelUrl;
+    this.confidenceThreshold = confidenceThreshold;
+    this.inputSize = inputSize;
+    this.session = null;
+  }
+
+  async load() {
+    this.session = await this.ort.InferenceSession.create(this.modelUrl, {
+      executionProviders: ["webgl", "wasm"],
+      graphOptimizationLevel: "all",
+    });
+    const input = this.session.inputNames[0];
+    if (!input) throw new Error("ONNX model has no input.");
+    this.inputName = input;
+    return this;
+  }
+
+  async detect(source) {
+    if (!this.session) throw new Error("Call load() before detect().");
+    const originalWidth = source.videoWidth || source.naturalWidth || source.width;
+    const originalHeight = source.videoHeight || source.naturalHeight || source.height;
+    if (!originalWidth || !originalHeight) throw new Error("Source image has no dimensions.");
+
+    const size = this.inputSize;
+    const scale = Math.min(size / originalWidth, size / originalHeight);
+    const resizedWidth = Math.round(originalWidth * scale);
+    const resizedHeight = Math.round(originalHeight * scale);
+    const padX = (size - resizedWidth) / 2;
+    const padY = (size - resizedHeight) / 2;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.fillStyle = "rgb(114,114,114)";
+    context.fillRect(0, 0, size, size);
+    context.drawImage(source, padX, padY, resizedWidth, resizedHeight);
+
+    const rgba = context.getImageData(0, 0, size, size).data;
+    const planeSize = size * size;
+    const input = new Float32Array(3 * planeSize);
+    for (let pixel = 0; pixel < planeSize; pixel++) {
+      const offset = pixel * 4;
+      input[pixel] = rgba[offset] / 255;
+      input[planeSize + pixel] = rgba[offset + 1] / 255;
+      input[2 * planeSize + pixel] = rgba[offset + 2] / 255;
+    }
+
+    const tensor = new this.ort.Tensor("float32", input, [1, 3, size, size]);
+    const results = await this.session.run({ [this.inputName]: tensor });
+    const outputName = this.session.outputNames[0];
+    const output = results[outputName];
+    if (!output?.data) throw new Error("Expected first ONNX output tensor was not returned.");
+
+    return decodeYolo26(output.data, {
+      inputWidth: size,
+      inputHeight: size,
+      originalWidth,
+      originalHeight,
+      scale,
+      padX,
+      padY,
+      confidenceThreshold: this.confidenceThreshold,
+      classId: 0,
+    });
+  }
+
+  async dispose() {
+    if (this.session) await this.session.release();
+    this.session = null;
+  }
+}
