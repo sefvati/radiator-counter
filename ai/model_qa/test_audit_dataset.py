@@ -34,9 +34,12 @@ class DatasetAuditTests(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
+    def add_positive(self, split, name="positive.jpg", color=(20, 40, 60)):
+        self.add_image(split, name, color)
+        self.add_label(split, name, "0 0.5 0.5 0.4 0.6\n")
+
     def test_valid_box_and_empty_negative_label(self):
-        self.add_image("train", "positive.jpg")
-        self.add_label("train", "positive.jpg", "0 0.5 0.5 0.4 0.6\n")
+        self.add_positive("train")
         self.add_image("train", "negative.jpg")
         self.add_label("train", "negative.jpg", "")
         result = audit_split(self.root, "train", 1)
@@ -69,7 +72,7 @@ class DatasetAuditTests(unittest.TestCase):
         self.add_image("train")
         self.add_label("train", "sample.jpg", "0 0.5 0.5 0.3\n")
         result = audit_split(self.root, "train", 1)
-        self.assertEqual(result["positive_images"], 1)
+        self.assertEqual(result["positive_images"], 0)
         self.assertEqual(result["images_with_valid_boxes"], 0)
         self.assertEqual(result["boxes"], 0)
 
@@ -79,8 +82,7 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertTrue(any("Missing label file" in issue for issue in result["issues"]))
 
     def test_exact_duplicate_across_splits_blocks_training(self):
-        self.add_image("train")
-        self.add_label("train", "sample.jpg", "0 0.5 0.5 0.4 0.4\n")
+        self.add_positive("train", "sample.jpg")
         source = self.root / "images" / "train" / "sample.jpg"
         target = self.root / "images" / "val" / "copy.jpg"
         target.write_bytes(source.read_bytes())
@@ -94,6 +96,39 @@ class DatasetAuditTests(unittest.TestCase):
         report = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(report["train_val_exact_duplicate_count"], 1)
         self.assertFalse(report["ready_for_training"])
+
+    def test_all_negative_validation_split_blocks_training(self):
+        self.add_positive("train")
+        self.add_image("val", "negative.jpg")
+        self.add_label("val", "negative.jpg", "")
+        output = self.root / "audit.json"
+        with patch("sys.argv", ["audit_dataset.py", str(self.root), "--output", str(output)]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main()
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(raised.exception.code, 1)
+        self.assertFalse(report["ready_for_training"])
+        self.assertTrue(any("val split contains no image" in issue for issue in report["issues"]))
+
+    def test_valid_dataset_reports_split_and_total_counts(self):
+        self.add_positive("train")
+        self.add_image("train", "negative.jpg")
+        self.add_label("train", "negative.jpg", "")
+        self.add_positive("val", "val-positive.jpg", (80, 90, 100))
+        output = self.root / "audit.json"
+        with patch("sys.argv", ["audit_dataset.py", str(self.root), "--output", str(output)]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main()
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(raised.exception.code, 0)
+        self.assertTrue(report["ready_for_training"])
+        self.assertEqual(report["totals"]["images"], 3)
+        self.assertEqual(report["totals"]["positive_images"], 2)
+        self.assertEqual(report["totals"]["negative_images"], 1)
+        self.assertEqual(report["totals"]["valid_boxes"], 2)
+        self.assertEqual(report["totals"]["average_boxes_per_positive_image"], 1.0)
 
 
 if __name__ == "__main__":
