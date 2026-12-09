@@ -76,6 +76,10 @@ async function loadOrtRuntime() {
     document.head.appendChild(script);
   });
   if (!window.ort?.InferenceSession) throw new Error("کتابخانه ONNX Runtime بارگذاری شد اما API آن در دسترس نیست.");
+  // Resolve the WebAssembly fallback binaries from the same CDN package as the runtime.
+  if (window.ort.env?.wasm) {
+    window.ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/";
+  }
   return window.ort;
 }
 
