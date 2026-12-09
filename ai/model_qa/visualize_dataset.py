@@ -3,6 +3,7 @@
 import argparse
 import html
 import json
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -15,11 +16,9 @@ def read_boxes(label_path, image_size, class_names):
     boxes = []
     if not label_path.is_file():
         return boxes
-    for line_no, raw in enumerate(label_path.read_text(encoding="utf-8").splitlines(), 1):
+    for raw in label_path.read_text(encoding="utf-8").splitlines():
         parts = raw.split()
-        if not parts:
-            continue
-        if len(parts) != 5:
+        if not parts or len(parts) != 5:
             continue
         try:
             class_id = int(parts[0])
@@ -28,14 +27,12 @@ def read_boxes(label_path, image_size, class_names):
             continue
         if class_id < 0 or class_id >= len(class_names):
             continue
-        if not all(map(lambda v: v == v and abs(v) != float("inf"), (x, y, w, h))):
+        if not all(math.isfinite(v) for v in (x, y, w, h)):
             continue
         if not (0 <= x <= 1 and 0 <= y <= 1 and 0 < w <= 1 and 0 < h <= 1):
             continue
-        left = round((x - w / 2) * width)
-        top = round((y - h / 2) * height)
-        right = round((x + w / 2) * width)
-        bottom = round((y + h / 2) * height)
+        left, top = round((x - w / 2) * width), round((y - h / 2) * height)
+        right, bottom = round((x + w / 2) * width), round((y + h / 2) * height)
         if left < 0 or top < 0 or right > width or bottom > height:
             continue
         boxes.append((class_id, left, top, right, bottom, class_names[class_id]))
@@ -68,16 +65,14 @@ def build_gallery(dataset, output, splits, class_names):
     cards = []
     summary = {"images": 0, "images_with_boxes": 0, "boxes_rendered": 0, "missing_labels": 0}
     for split in splits:
-        image_dir = dataset / "images" / split
-        label_dir = dataset / "labels" / split
+        image_dir, label_dir = dataset / "images" / split, dataset / "labels" / split
         if not image_dir.is_dir():
             continue
         for image_path in sorted(p for p in image_dir.rglob("*") if p.suffix.lower() in IMAGE_EXTS):
             relative = image_path.relative_to(image_dir)
             label_path = (label_dir / relative).with_suffix(".txt")
             target_rel = Path(split) / relative.with_suffix(".jpg")
-            target = output / target_rel
-            count = render_image(image_path, label_path, target, class_names)
+            count = render_image(image_path, label_path, output / target_rel, class_names)
             summary["images"] += 1
             summary["boxes_rendered"] += count
             summary["images_with_boxes"] += int(count > 0)
@@ -87,6 +82,8 @@ def build_gallery(dataset, output, splits, class_names):
             status = f"{count} کادر" if count else ("بدون کادر" if label_path.is_file() else "فایل برچسب مفقود")
             cards.append(f'<article><a href="{src}" target="_blank"><img loading="lazy" src="{src}" alt="{title}"></a><p>{title}</p><small>{status}</small></article>')
     output.mkdir(parents=True, exist_ok=True)
+    summary_text = (f"تصاویر: {summary['images']} | تصاویر دارای کادر: {summary['images_with_boxes']} | "
+                    f"کادرهای نمایش‌داده‌شده: {summary['boxes_rendered']} | برچسب مفقود: {summary['missing_labels']}")
     page = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>بازبینی بصری دیتاست رادیاتور</title>
 <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;background:#f5f6f7;color:#202124}
@@ -96,7 +93,7 @@ article{background:white;border:1px solid #ddd;border-radius:10px;padding:10px;o
 img{display:block;width:100%;height:220px;object-fit:contain;background:#222}
 p{font-size:13px;overflow-wrap:anywhere}small{color:#555}</style>
 <header><h2>بازبینی بصری دیتاست رادیاتور</h2><p>هر کادر سبز باید دقیقاً یک رادیاتور قابل مشاهده را پوشش دهد. تصاویر بدون کادر و برچسب‌های مفقود را جداگانه بررسی کنید.</p>
-<div id="summary"></div></header><main>""" + "".join(cards) + """</main></html>"""
+<div id="summary">""" + html.escape(summary_text) + """</div></header><main>""" + "".join(cards) + """</main></html>"""
     (output / "index.html").write_text(page, encoding="utf-8")
     (output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary
