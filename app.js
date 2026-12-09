@@ -14,7 +14,7 @@ function stop(which){let s=which==="count"?countStream:dataStream;if(s)s.getTrac
 async function start(which){try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(which==="count"){countStream=s;$("video").srcObject=s;$("cameraHint").hidden=true;$("startCamera").disabled=true;$("captureCount").disabled=false;$("stopCamera").disabled=false;}else{dataStream=s;$("datasetVideo").srcObject=s;$("datasetHint").hidden=true;$("datasetCamera").disabled=true;$("addSample").disabled=false;$("datasetStop").disabled=false;}}catch(e){alert("دوربین فعال نشد. مجوز دوربین و باز شدن صفحه با HTTPS را بررسی کنید.");}}
 function photo(video){const c=document.createElement("canvas");c.width=video.videoWidth;c.height=video.videoHeight;c.getContext("2d").drawImage(video,0,0);return new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));}
 $("startCamera").onclick=()=>start("count");$("stopCamera").onclick=()=>stop("count");$("captureCount").onclick=async()=>{if(!countStream)return;const b=await photo($("video"));const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="radiator-capture.jpg";a.click();URL.revokeObjectURL(u);};
-$("plus").onclick=()=>{count++;renderCount();};$("minus").onclick=()=>{count=Math.max(0,count-1);renderCount();};$("reset").onclick=()=>{if(confirm("شمارش جاری صفر شود؟")){count=0;renderCount();}};$("applyAdjust").onclick=()=>{let n=parseInt($("adjust").value,10);if(Number.isInteger(n)&&n>=0){count=n;renderCount();}};
+$("plus").onclick=()=>{count++;if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();};$("minus").onclick=()=>{count=Math.max(0,count-1);if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();};$("reset").onclick=()=>{if(confirm("شمارش جاری صفر شود؟")){count=0;aiCountBase=0;if(aiTracker)aiTracker.reset();renderCount();}};$("applyAdjust").onclick=()=>{let n=parseInt($("adjust").value,10);if(Number.isInteger(n)&&n>=0){count=n;if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();}};
 $("saveRecord").onclick=()=>{if(!count){alert("ابتدا تعداد را وارد کنید.");return;}records.push({op:$("operation").value,count,date:new Date().toLocaleString("fa-IR"),memo:$("memo").value.trim()});localStorage.setItem("rc_records",JSON.stringify(records));renderRecords();alert("عملیات ذخیره شد.");};
 $("clearRecords").onclick=()=>{if(confirm("سوابق پاک شوند؟")){records=[];localStorage.removeItem("rc_records");renderRecords();}};
 $("exportCsv").onclick=()=>{if(!records.length){alert("گزارشی وجود ندارد.");return;}const rows=[["عملیات","تعداد","تاریخ","یادداشت"],...records.map(r=>[r.op,r.count,r.date,r.memo])];const csv="\uFEFF"+rows.map(x=>x.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n");download(new Blob([csv],{type:"text/csv;charset=utf-8"}),"gozaresh-radiator.csv");};
@@ -36,6 +36,7 @@ let aiLoopRunning = false;
 let aiModelUrl = null;
 let aiBusy = false;
 let aiLastDetections = [];
+let aiCountBase = count;
 
 function setAiStatus(message, isError = false) {
   const el = $("aiStatus");
@@ -100,6 +101,7 @@ async function startAiLoop() {
   const video = $("video");
   if (!aiDetector || !countStream || aiLoopRunning || !video.videoWidth) return;
   const { RadiatorLineCounter } = await import("./ai/web/line-counter.js");
+  aiCountBase = count; // Preserve the visible total across camera stop/restart.
   aiTracker = new RadiatorLineCounter({
     line: { x1: 0, y1: video.videoHeight / 2, x2: video.videoWidth, y2: video.videoHeight / 2 },
     maxDistance: Math.max(60, video.videoWidth * 0.09),
@@ -118,7 +120,7 @@ async function startAiLoop() {
     try {
       aiLastDetections = await aiDetector.detect(video);
       const result = aiTracker.update(aiLastDetections);
-      count = result.total;
+      count = aiCountBase + result.total;
       renderCount();
       drawAiOverlay();
       $("aiMetrics").textContent = `تشخیص: ${aiLastDetections.length} | ردیابی فعال: ${result.activeTracks.length} | زمان پردازش: ${Math.round(performance.now() - started)} ms`;
