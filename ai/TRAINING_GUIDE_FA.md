@@ -73,7 +73,7 @@ Precision، Recall، mAP50 و mAP50-95 گزارش می‌شوند. اعداد ر
 ## ۵. خروجی ONNX
 
 ```bash
-python ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640
+python ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640\n# در صورت تأیید سازگاری runtime، می‌توان FP16 را جداگانه آزمود:\npython ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640 --precision fp16
 ```
 
 خروجی در `ai/artifacts/radiator_detector.onnx` قرار می‌گیرد. سپس:
@@ -85,7 +85,7 @@ python ai/model_qa/benchmark_model.py ai/artifacts/radiator_detector.onnx --runs
 
 `nms=False` انتخاب شده تا post-processing در برنامه کنترل شود؛ decoder فعلی وب‌اپ باید با ساختار دقیق خروجی مدل صادرشده تطبیق داده و روی نمونه‌های واقعی آزموده شود. benchmark رایانه جای تست Redmi Note 13 را نمی‌گیرد.
 
-## ۶. دروازه‌های انتشار
+## ۶. اتصال مرورگر و مجوز\n\nآداپتور اولیه inference و آزمون decoder در `ai/web/` قرار دارد. قرارداد ورودی/خروجی و نمونه استفاده در [README_FA.md](web/README_FA.md) آمده است. این ماژول هنوز به صفحه اصلی متصل نشده و فقط با مدل YOLO26 دارای خروجی مورد انتظار قابل استفاده است.\n\nپیش از توزیع نرم‌افزار، مجوز Ultralytics را بررسی کنید: مستندات رسمی اعلام می‌کند توزیع مدل‌های YOLO در محصول بسته/تجاری ممکن است به مجوز Enterprise نیاز داشته باشد؛ مسیر AGPL-3.0 نیز تعهدات انتشار متن‌باز دارد.\n\n## ۷. دروازه‌های انتشار
 
 - ممیزی دیتاست بدون خطای ساختاری؛
 - بازبینی انسانی کادرها، به‌ویژه صحنه‌های چندرادیاتوری و نمای کناری؛
