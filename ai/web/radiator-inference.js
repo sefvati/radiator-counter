@@ -87,6 +87,8 @@ export class RadiatorOnnxDetector {
     this.confidenceThreshold = confidenceThreshold;
     this.inputSize = inputSize;
     this.session = null;
+    this.canvas = null;
+    this.context = null;
   }
 
   async load() {
@@ -107,16 +109,20 @@ export class RadiatorOnnxDetector {
     if (!originalWidth || !originalHeight) throw new Error("Source image has no dimensions.");
 
     const size = this.inputSize;
+    if (!this.canvas) {
+      this.canvas = document.createElement("canvas");
+      this.canvas.width = size;
+      this.canvas.height = size;
+      this.context = this.canvas.getContext("2d", { willReadFrequently: true });
+    }
+    const canvas = this.canvas;
+    const context = this.context;
     const scale = Math.min(size / originalWidth, size / originalHeight);
     const resizedWidth = Math.round(originalWidth * scale);
     const resizedHeight = Math.round(originalHeight * scale);
     const padX = (size - resizedWidth) / 2;
     const padY = (size - resizedHeight) / 2;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
     context.fillStyle = "rgb(114,114,114)";
     context.fillRect(0, 0, size, size);
     context.drawImage(source, padX, padY, resizedWidth, resizedHeight);
@@ -153,5 +159,7 @@ export class RadiatorOnnxDetector {
   async dispose() {
     if (this.session) await this.session.release();
     this.session = null;
+    this.canvas = null;
+    this.context = null;
   }
 }
