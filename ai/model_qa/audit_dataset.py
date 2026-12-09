@@ -22,8 +22,11 @@ def sha256(path):
 def audit_split(root, split, class_count):
     image_dir = root / "images" / split
     label_dir = root / "labels" / split
-    result = {"split": split, "images": 0, "positive_images": 0,
-              "negative_images": 0, "boxes": 0, "issues": [], "hashes": {}}
+    result = {
+        "split": split, "images": 0, "positive_images": 0,
+        "negative_images": 0, "images_with_valid_boxes": 0,
+        "boxes": 0, "issues": [], "hashes": {},
+    }
     if not image_dir.is_dir():
         result["issues"].append(f"Missing directory: {image_dir}")
         return result
@@ -56,6 +59,7 @@ def audit_split(root, split, class_count):
             continue
 
         result["positive_images"] += 1
+        valid_boxes_in_image = 0
         for line_no, line in enumerate(lines, 1):
             parts = line.split()
             if len(parts) != 5:
@@ -67,28 +71,32 @@ def audit_split(root, split, class_count):
             except ValueError:
                 result["issues"].append(f"{label_path}:{line_no}: non-numeric label")
                 continue
+
+            valid = True
             if cls < 0 or cls >= class_count:
                 result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
+                valid = False
             values = (x, y, w, h)
-            valid = True
             if not all(math.isfinite(v) for v in values):
                 result["issues"].append(f"{label_path}:{line_no}: coordinates must be finite numbers")
                 valid = False
-            if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in values):
+            elif not all(0.0 <= v <= 1.0 for v in values):
                 result["issues"].append(f"{label_path}:{line_no}: normalized values must be within 0..1")
-                valid = False
-            if cls < 0 or cls >= class_count:
-                result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
                 valid = False
             if w <= 0 or h <= 0:
                 result["issues"].append(f"{label_path}:{line_no}: box width and height must be positive")
                 valid = False
-            if w > 0 and h > 0 and all(math.isfinite(v) for v in values):
+            if all(math.isfinite(v) for v in values) and w > 0 and h > 0:
                 if x - w / 2 < -1e-6 or y - h / 2 < -1e-6 or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6:
                     result["issues"].append(f"{label_path}:{line_no}: box extends outside image")
                     valid = False
             if valid:
                 result["boxes"] += 1
+                valid_boxes_in_image += 1
+
+        if valid_boxes_in_image:
+            result["images_with_valid_boxes"] += 1
+
     return result
 
 
@@ -111,7 +119,10 @@ def main():
         "splits": [{k: v for k, v in split.items() if k != "hashes"} for split in splits],
         "train_val_exact_duplicate_count": len(overlap),
         "issues": issues,
-        "ready_for_training": not issues and all(split["images"] > 0 for split in splits),
+        "ready_for_training": not issues and all(
+            split["images"] > 0 and split["images_with_valid_boxes"] + split["negative_images"] > 0
+            for split in splits
+        ),
         "note": "This checks file/label integrity only; it cannot verify that boxes tightly and correctly cover every radiator."
     }
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
