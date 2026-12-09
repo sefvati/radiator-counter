@@ -53,3 +53,37 @@ test("expires tracks after missed frames and reset clears total", () => {
   counter.reset();
   assert.equal(counter.update([boxAt(50, 70)]).total, 0);
 });
+
+test("estimates motion and predicts a track through a short missed frame", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 100, x2: 200, y2: 100 },
+    maxDistance: 35,
+    maxMissedFrames: 2,
+    velocitySmoothing: 0,
+  });
+  const first = counter.update([boxAt(50, 60)]);
+  const id = first.activeTracks[0].id;
+  counter.update([boxAt(50, 78)]);
+  const moving = counter.update([boxAt(50, 94)]);
+  assert.equal(moving.activeTracks[0].id, id);
+  assert.ok(moving.activeTracks[0].velocity.y > 0);
+  counter.update([]);
+  const afterGap = counter.update([boxAt(50, 130)]);
+  assert.equal(afterGap.activeTracks[0].id, id);
+  assert.equal(afterGap.total, 1);
+});
+
+test("keeps two separated moving objects in distinct tracks", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 200, x2: 300, y2: 200 },
+    maxDistance: 45,
+    velocitySmoothing: 0,
+  });
+  const first = counter.update([boxAt(60, 80), boxAt(180, 80)]);
+  const ids = first.activeTracks.map(t => t.id).sort((a, b) => a - b);
+  const next = counter.update([boxAt(65, 110), boxAt(175, 110)]);
+  assert.deepEqual(next.activeTracks.map(t => t.id).sort((a, b) => a - b), ids);
+  const crossed = counter.update([boxAt(70, 220), boxAt(170, 220)]);
+  assert.equal(crossed.total, 2);
+});
+
