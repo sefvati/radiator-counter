@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123047">
-<title>رادیاتور شمار - نسخه ۲</title>
+<title>رادیاتور شمار - نسخه آزمایشی AI</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -21,13 +21,22 @@
 <div class="panel">
 <label for="operation">نوع عملیات</label>
 <select id="operation"><option>ورودی کوره</option><option>بسته‌بندی</option><option>شمارش عمومی</option></select>
-<div class="camera-wrap"><video id="video" autoplay playsinline muted></video><div id="cameraHint">برای شروع دوربین را فعال کنید.</div></div>
+<div class="camera-wrap"><video id="video" autoplay playsinline muted></video><canvas id="aiOverlay"></canvas><div id="cameraHint">برای شروع دوربین را فعال کنید.</div></div>
 <div class="actions">
 <button id="startCamera">فعال‌سازی دوربین</button>
 <button id="captureCount" class="secondary" disabled>گرفتن عکس</button>
 <button id="stopCamera" class="secondary" disabled>خاموش کردن</button>
 </div>
-<p class="note">شمارش خودکار رادیاتور هنوز فعال نیست. تا زمان آموزش مدل اختصاصی، تعداد را دستی ثبت کنید.</p>
+<div class="panel ai-panel">
+<h2>تشخیص و شمارش خودکار آزمایشی</h2>
+<p>فایل مدل آموزش‌دیده ONNX را انتخاب کنید. پس از بارگذاری مدل و روشن بودن دوربین، تشخیص به‌صورت پیوسته انجام می‌شود. خط شمارش پیش‌فرض در وسط تصویر است.</p>
+<label for="modelFile">مدل رادیاتور (ONNX)</label>
+<input id="modelFile" type="file" accept=".onnx,application/octet-stream">
+<div class="ai-status" id="aiStatus" role="status">مدلی بارگذاری نشده است؛ شمارش خودکار فعال نیست.</div>
+<div class="ai-metrics" id="aiMetrics">تشخیص: — | زمان پردازش: —</div>
+<button id="stopAi" class="secondary full" disabled>توقف تشخیص هوش مصنوعی</button>
+<p class="note">مدل باید با قرارداد YOLO26، ورودی 640×640 و خروجی NMS غیرفعال (x1,y1,x2,y2,confidence,class_id) صادر شده باشد. مدل اختصاصی رادیاتور هنوز در مخزن موجود نیست؛ این بخش فقط پس از انتخاب مدل سازگار فعال می‌شود.</p>
+</div>
 </div>
 <div class="panel centered">
 <div>تعداد ثبت‌شده</div><div id="count" class="count">0</div>
