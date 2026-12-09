@@ -1,0 +1,103 @@
+# آموزش و ارزیابی مدل رادیاتورشمار
+
+این بخش، ابزار اجرای آموزش را فراهم می‌کند؛ **وجود این کد به معنی آموزش‌شدن مدل نیست**. تا وقتی دیتاست کامل و معتبر آماده و آموزش اجرا نشده باشد، فایل `best.pt` یا مدل ONNX اختصاصی رادیاتور نداریم.
+
+## ۱. آماده‌سازی دیتاست
+
+ساختار مورد انتظار:
+
+```text
+dataset/
+  images/
+    train/
+    val/
+  labels/
+    train/
+    val/
+```
+
+برای هر تصویر، فایل برچسب هم‌نام لازم است. تصویر بدون رادیاتور باید فایل label خالی داشته باشد. هر رادیاتور قابل مشاهده یک bounding box مستقل با کلاس صفر دارد. دستورالعمل کامل در [DATASET_GUIDE_FA.md](DATASET_GUIDE_FA.md) است.
+
+ابتدا ممیزی را اجرا کنید:
+
+```bash
+python ai/model_qa/audit_dataset.py ./dataset --classes 1
+```
+
+گزارش ممیزی ساختاری است و جای بازبینی چشمی صحت کادرها را نمی‌گیرد. مجموعه اعتبارسنجی باید از نظر صحنه/ویدئو مستقل از train باشد.
+
+## ۲. نصب و تنظیم
+
+Python 3.10 یا جدیدتر و محیط مجازی توصیه می‌شود:
+
+```bash
+python -m venv .venv
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
+pip install -r ai/requirements-train.txt
+```
+
+فایل نمونه را کپی کنید و در صورت نیاز مسیر dataset را تنظیم کنید:
+
+```bash
+# Windows:
+copy ai\\dataset.yaml.example ai\\dataset.yaml
+# macOS/Linux:
+cp ai/dataset.yaml.example ai/dataset.yaml
+```
+
+پیش‌فرض فایل نمونه انتظار دارد پوشه `dataset` در ریشه مخزن باشد.
+
+## ۳. آموزش
+
+نمونه برای GPU انویدیا:
+
+```bash
+python ai/train_yolo.py --data ai/dataset.yaml --model yolo26n.pt --epochs 100 --imgsz 640 --batch 8 --device 0
+```
+
+برای CPU، گزینه `--device cpu` را بدهید؛ آموزش می‌تواند بسیار کند باشد. مقدار batch را متناسب با حافظه GPU کاهش دهید. وزن پایه از پیش‌آموزش‌دیده فقط نقطه شروع است و تضمین دقت روی رادیاتورها نیست.
+
+خروجی پیش‌فرض در `runs/radiator/train/weights/best.pt` ذخیره می‌شود.
+
+## ۴. ارزیابی
+
+```bash
+python ai/validate_yolo.py runs/radiator/train/weights/best.pt --data ai/dataset.yaml --split val
+```
+
+Precision، Recall، mAP50 و mAP50-95 گزارش می‌شوند. اعداد را فقط روی داده‌های مستقل و با برچسب‌گذاری بازبینی‌شده تفسیر کنید. برای ادعای عملکرد تولید، یک test set مستقل و نمونه‌های واقعی خط تولید لازم است.
+
+## ۵. خروجی ONNX
+
+```bash
+python ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640
+```
+
+خروجی در `ai/artifacts/radiator_detector.onnx` قرار می‌گیرد. سپس:
+
+```bash
+python ai/model_qa/inspect_model.py ai/artifacts/radiator_detector.onnx
+python ai/model_qa/benchmark_model.py ai/artifacts/radiator_detector.onnx --runs 100
+```
+
+`nms=False` انتخاب شده تا post-processing در برنامه کنترل شود؛ decoder فعلی وب‌اپ باید با ساختار دقیق خروجی مدل صادرشده تطبیق داده و روی نمونه‌های واقعی آزموده شود. benchmark رایانه جای تست Redmi Note 13 را نمی‌گیرد.
+
+## ۶. دروازه‌های انتشار
+
+- ممیزی دیتاست بدون خطای ساختاری؛
+- بازبینی انسانی کادرها، به‌ویژه صحنه‌های چندرادیاتوری و نمای کناری؛
+- ارزیابی مستقل precision/recall/mAP؛
+- آزمون خطاهای شمارش مجدد، اشیای پوشیده و تراکم بالا در ویدئوی پیوسته؛
+- اندازه‌گیری FPS، latency، مصرف حافظه و دمای گوشی؛
+- تطبیق و آزمون decoder و preprocessing وب‌اپ با همان فایل ONNX.
+
+**تا عبور از این مراحل، قابلیت شمارش خودکار نباید به‌عنوان آماده تولید معرفی شود.**
+
+## منابع فنی
+
+- [Ultralytics Python usage](https://docs.ultralytics.com/usage/python)
+- [Ultralytics training](https://docs.ultralytics.com/modes/train)
+- [Ultralytics ONNX export](https://docs.ultralytics.com/modes/export)
