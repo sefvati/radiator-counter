@@ -1,0 +1,83 @@
+"""Unit tests for the YOLO dataset audit utility."""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+from ai.model_qa.audit_dataset import audit_split, main
+
+
+class DatasetAuditTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        for split in ("train", "val"):
+            (self.root / "images" / split).mkdir(parents=True)
+            (self.root / "labels" / split).mkdir(parents=True)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def add_image(self, split, name="sample.jpg", color=(20, 40, 60)):
+        path = self.root / "images" / split / name
+        Image.new("RGB", (64, 48), color).save(path)
+        return path
+
+    def add_label(self, split, name, content):
+        path = self.root / "labels" / split / Path(name).with_suffix(".txt")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_valid_box_and_empty_negative_label(self):
+        self.add_image("train", "positive.jpg")
+        self.add_label("train", "positive.jpg", "0 0.5 0.5 0.4 0.6\n")
+        self.add_image("train", "negative.jpg")
+        self.add_label("train", "negative.jpg", "")
+        result = audit_split(self.root, "train", 1)
+        self.assertEqual(result["images"], 2)
+        self.assertEqual(result["positive_images"], 1)
+        self.assertEqual(result["negative_images"], 1)
+        self.assertEqual(result["boxes"], 1)
+        self.assertEqual(result["issues"], [])
+
+    def test_nan_and_invalid_boxes_are_not_counted(self):
+        self.add_image("train")
+        self.add_label("train", "sample.jpg",
+                       "0 nan 0.5 0.2 0.2\n0 0.5 0.5 0 0.2\n1 0.5 0.5 0.2 0.2\n")
+        result = audit_split(self.root, "train", 1)
+        self.assertEqual(result["boxes"], 0)
+        self.assertTrue(any("finite numbers" in issue for issue in result["issues"]))
+        self.assertTrue(any("positive" in issue for issue in result["issues"]))
+        self.assertTrue(any("class id" in issue for issue in result["issues"]))
+
+    def test_missing_label_is_reported(self):
+        self.add_image("train")
+        result = audit_split(self.root, "train", 1)
+        self.assertTrue(any("Missing label file" in issue for issue in result["issues"]))
+
+    def test_exact_duplicate_across_splits_blocks_training(self):
+        self.add_image("train")
+        self.add_label("train", "sample.jpg", "0 0.5 0.5 0.4 0.4\n")
+        source = self.root / "images" / "train" / "sample.jpg"
+        target = self.root / "images" / "val" / "copy.jpg"
+        target.write_bytes(source.read_bytes())
+        self.add_label("val", "copy.jpg", "0 0.5 0.5 0.4 0.4\n")
+        output = self.root / "audit.json"
+        with patch("sys.argv", ["audit_dataset.py", str(self.root), "--output", str(output)]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main()
+        self.assertEqual(raised.exception.code, 1)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report["train_val_exact_duplicate_count"], 1)
+        self.assertFalse(report["ready_for_training"])
+
+
+if __name__ == "__main__":
+    unittest.main()
