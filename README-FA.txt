@@ -34,4 +34,6 @@
 - ابزارهای کنترل کیفیت مدل: ai/model_qa/
 
 وضعیت دقیق: اسکریپت‌های pipeline به مخزن اضافه شده‌اند، اما آموزش مدل اختصاصی هنوز اجرا نشده و فایل وزن best.pt یا ONNX اختصاصی رادیاتور در مخزن موجود نیست. وب‌اپ منتشرشده همچنان شمارش دستی دارد؛ قابلیت تشخیص و شمارش خودکار هنوز به رابط اصلی متصل نشده است.
-\n- آداپتور استنتاج اولیه مرورگر: ai/web/radiator-inference.js\n- آزمون decoder: ai/web/radiator-inference.test.mjs\n
+
+- آداپتور استنتاج اولیه مرورگر: ai/web/radiator-inference.js
+- آزمون decoder: ai/web/radiator-inference.test.mjs
