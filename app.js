@@ -79,11 +79,11 @@ async function loadOrtRuntime() {
   return window.ort;
 }
 
-async function stopAi() {
+async function stopAi({ disposeModel = false } = {}) {
   aiLoopRunning = false;
   aiBusy = false;
   $("stopAi").disabled = true;
-  if (aiDetector) {
+  if (disposeModel && aiDetector) {
     try { await aiDetector.dispose(); } catch (_) {}
     aiDetector = null;
   }
@@ -134,7 +134,7 @@ async function startAiLoop() {
 $("modelFile").addEventListener("change", async event => {
   const file = event.target.files?.[0];
   if (!file) return;
-  await stopAi();
+  await stopAi({ disposeModel: true });
   if (aiModelUrl) URL.revokeObjectURL(aiModelUrl);
   aiModelUrl = URL.createObjectURL(file);
   try {
