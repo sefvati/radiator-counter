@@ -33,3 +33,15 @@ python ai/model_qa/validate_predictions.py path/to/best.onnx path/to/images
 python ai/model_qa/audit_dataset.py ./dataset --classes 1
 ```
 راهنمای برچسب‌گذاری و ساختار دیتاست در `ai/DATASET_GUIDE_FA.md` قرار دارد.
+
+
+### آزمون خودکار ممیزی دیتاست
+برای اجرای آزمون‌های واحد ابزار ممیزی (بدون نیاز به دیتاست واقعی):
+
+```bash
+python -m pip install Pillow
+python -m compileall -q ai
+python -m unittest ai.model_qa.test_audit_dataset -v
+```
+
+این آزمون‌ها فایل برچسب معتبر و تصویر منفی، مختصات غیرمعتبر مانند `NaN`، کلاس نامعتبر، فایل برچسب مفقود و تصویر تکراری بین train و val را بررسی می‌کنند. همین بررسی‌ها در GitHub Actions نیز به‌صورت خودکار اجرا می‌شوند.
