@@ -14,9 +14,8 @@ def main() -> None:
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--output", type=Path, default=Path("ai/artifacts"))
     parser.add_argument(
-        "--half",
-        action="store_true",
-        help="Request FP16 export where the selected exporter supports it.",
+        "--precision", choices=("fp32", "fp16"), default="fp32",
+        help="Export precision. FP16 must be validated on the target runtime.",
     )
     args = parser.parse_args()
 
@@ -38,7 +37,7 @@ def main() -> None:
         "dynamic": False,
         "simplify": False,
         "nms": False,
-        "half": args.half,
+        "quantize": 16 if args.precision == "fp16" else 32,
     }
 
     exported = Path(model.export(**options)).resolve()
