@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";\n\nconst moduleSource = await readFile(new URL("./radiator-inference.js", import.meta.url), "utf8");\nconst { decodeYolo26 } = await import(`data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`);
+import { readFile } from "node:fs/promises";
+
+const moduleSource = await readFile(new URL("./radiator-inference.js", import.meta.url), "utf8");
+const { decodeYolo26 } = await import(`data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`);
 
 const base = {
   inputWidth: 640,
