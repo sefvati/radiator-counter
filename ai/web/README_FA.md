@@ -39,7 +39,7 @@ console.log(detections);
 - عملکرد WebGL/WASM، حافظه، دما و FPS باید روی Redmi Note 13 آزمایش شود.
 - برای محصول نهایی، مجوز Ultralytics و شرایط انتشار مدل نیز باید پیش از توزیع بررسی شود.
 
-## آزمون واحد decoder
+## اجرای آزمون واحد decoder
 
 از Node.js با پشتیبانی ES Modules:
 
