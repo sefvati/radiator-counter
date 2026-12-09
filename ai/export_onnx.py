@@ -13,7 +13,11 @@ def main() -> None:
     parser.add_argument("model", type=Path, help="Trained best.pt checkpoint.")
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--output", type=Path, default=Path("ai/artifacts"))
-    parser.add_argument("--quantize", choices=("none", "int8", "fp16"), default="none")
+    parser.add_argument(
+        "--half",
+        action="store_true",
+        help="Request FP16 export where the selected exporter supports it.",
+    )
     args = parser.parse_args()
 
     model_path = args.model.expanduser().resolve()
@@ -34,11 +38,8 @@ def main() -> None:
         "dynamic": False,
         "simplify": False,
         "nms": False,
+        "half": args.half,
     }
-    if args.quantize == "int8":
-        options["quantize"] = 8
-    elif args.quantize == "fp16":
-        options["quantize"] = 16
 
     exported = Path(model.export(**options)).resolve()
     output_dir = args.output.expanduser().resolve()
