@@ -91,7 +91,7 @@ export class RadiatorOnnxDetector {
 
   async load() {
     this.session = await this.ort.InferenceSession.create(this.modelUrl, {
-      executionProviders: ["webgl", "wasm"],
+      executionProviders: ["webgpu", "wasm"],
       graphOptimizationLevel: "all",
     });
     const input = this.session.inputNames[0];
