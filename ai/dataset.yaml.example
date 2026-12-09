@@ -1,0 +1,8 @@
+# Copy this file to dataset.yaml and adjust the path if your dataset is elsewhere.
+# Expected layout: dataset/images/{train,val} and dataset/labels/{train,val}
+path: ../dataset
+train: images/train
+val: images/val
+
+names:
+  0: radiator
