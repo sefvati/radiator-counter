@@ -30,3 +30,5 @@ jobs:
         run: python -m compileall -q ai
       - name: Test dataset audit
         run: python -m unittest ai.model_qa.test_audit_dataset -v
+      - name: Test visual dataset review
+        run: python -m unittest ai.model_qa.test_visualize_dataset -v
