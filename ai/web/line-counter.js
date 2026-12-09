@@ -1,20 +1,27 @@
 /**
- * Lightweight centroid tracker and virtual-line counter.
+ * Velocity-aware lightweight tracker and virtual-line counter.
  * Coordinates are pixels in the same source-frame coordinate space.
- * This is a baseline for controlled conveyor scenes, not a production MOT system.
+ * Intended as a controlled-scene baseline, not a production MOT system.
  */
 
 function centerOf(box) {
-  return {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-  };
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 function signedSide(point, line) {
   const dx = line.x2 - line.x1;
   const dy = line.y2 - line.y1;
   return dx * (point.y - line.y1) - dy * (point.x - line.x1);
+}
+
+function intersectionOverUnion(a, b) {
+  const left = Math.max(a.x, b.x);
+  const top = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
+  const union = a.width * a.height + b.width * b.height - intersection;
+  return union > 0 ? intersection / union : 0;
 }
 
 export class RadiatorLineCounter {
@@ -24,6 +31,8 @@ export class RadiatorLineCounter {
     maxMissedFrames = 8,
     minConfidence = 0.35,
     direction = "negative-to-positive",
+    velocitySmoothing = 0.65,
+    iouWeight = 18,
   }) {
     if (!line || ![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite)) {
       throw new TypeError("A line with finite x1,y1,x2,y2 coordinates is required.");
@@ -37,11 +46,16 @@ export class RadiatorLineCounter {
     if (!["negative-to-positive", "positive-to-negative", "both"].includes(direction)) {
       throw new TypeError("Unsupported crossing direction.");
     }
+    if (!(velocitySmoothing >= 0 && velocitySmoothing < 1) || !(iouWeight >= 0)) {
+      throw new TypeError("velocitySmoothing must be in [0,1) and iouWeight non-negative.");
+    }
     this.line = { ...line };
     this.maxDistance = maxDistance;
     this.maxMissedFrames = maxMissedFrames;
     this.minConfidence = minConfidence;
     this.direction = direction;
+    this.velocitySmoothing = velocitySmoothing;
+    this.iouWeight = iouWeight;
     this.tracks = new Map();
     this.nextId = 1;
     this.total = 0;
@@ -57,13 +71,22 @@ export class RadiatorLineCounter {
 
     const candidates = [];
     for (const [id, track] of this.tracks) {
+      const elapsed = track.missed + 1;
+      const predicted = {
+        x: track.center.x + track.velocity.x * elapsed,
+        y: track.center.y + track.velocity.y * elapsed,
+      };
       for (let index = 0; index < valid.length; index++) {
-        const point = valid[index].center;
-        const distance = Math.hypot(point.x - track.center.x, point.y - track.center.y);
-        if (distance <= this.maxDistance) candidates.push({ id, index, distance });
+        const item = valid[index];
+        const distance = Math.hypot(item.center.x - predicted.x, item.center.y - predicted.y);
+        const gate = this.maxDistance * Math.min(2.5, 1 + track.missed * 0.2);
+        if (distance > gate) continue;
+        const iou = intersectionOverUnion(track.box, item.detection);
+        const cost = distance - iou * this.iouWeight;
+        candidates.push({ id, index, cost, distance });
       }
     }
-    candidates.sort((a, b) => a.distance - b.distance);
+    candidates.sort((a, b) => a.cost - b.cost || a.distance - b.distance);
 
     const matchedTracks = new Set();
     const matchedDetections = new Set();
@@ -78,20 +101,30 @@ export class RadiatorLineCounter {
     const events = [];
     for (const match of matches) {
       const track = this.tracks.get(match.id);
-      const previousSide = signedSide(track.center, this.line);
       const current = valid[match.index];
+      const elapsed = track.missed + 1;
+      const measuredVelocity = {
+        x: (current.center.x - track.center.x) / elapsed,
+        y: (current.center.y - track.center.y) / elapsed,
+      };
+      const previousSide = signedSide(track.center, this.line);
       const currentSide = signedSide(current.center, this.line);
       if (!track.counted && this.crossed(previousSide, currentSide)) {
         track.counted = true;
         this.total += 1;
         events.push({ type: "radiator_counted", trackId: match.id, total: this.total });
       }
+      const alpha = this.velocitySmoothing;
+      track.velocity = {
+        x: alpha * track.velocity.x + (1 - alpha) * measuredVelocity.x,
+        y: alpha * track.velocity.y + (1 - alpha) * measuredVelocity.y,
+      };
       track.previousCenter = track.center;
       track.center = current.center;
       track.box = current.detection;
       track.score = current.detection.score;
       track.missed = 0;
-      track.age += 1;
+      track.age += elapsed;
     }
 
     for (const [id, track] of this.tracks) {
@@ -107,6 +140,7 @@ export class RadiatorLineCounter {
         id,
         center: item.center,
         previousCenter: null,
+        velocity: { x: 0, y: 0 },
         box: item.detection,
         score: item.detection.score,
         missed: 0,
@@ -122,6 +156,7 @@ export class RadiatorLineCounter {
         box: track.box,
         counted: track.counted,
         missed: track.missed,
+        velocity: { ...track.velocity },
       })),
       events,
     };
