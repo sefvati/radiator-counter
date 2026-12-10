@@ -29,7 +29,8 @@
 </div>
 <div class="panel ai-panel">
 <h2>تشخیص و شمارش خودکار آزمایشی</h2>
-<p>فایل مدل آموزش‌دیده ONNX را انتخاب کنید. پس از بارگذاری مدل و روشن بودن دوربین، تشخیص به‌صورت پیوسته انجام می‌شود. خط شمارش پیش‌فرض در وسط تصویر است.</p>
+<p>فایل مدل آموزش‌دیده ONNX را انتخاب کنید. پس از بارگذاری مدل و روشن بودن دوربین، تشخیص به‌صورت پیوسته انجام می‌شود.</p>
+<div class="line-settings"><label for="linePosition">محل خط شمارش: <output id="linePositionValue">۵۰٪</output></label><input id="linePosition" type="range" min="10" max="90" step="1" value="50"><label for="lineDirection">جهت شمارش</label><select id="lineDirection"><option value="both">هر دو جهت</option><option value="negative-to-positive">از بالا به پایین</option><option value="positive-to-negative">از پایین به بالا</option></select><p class="note">خط سبز محل ثبت عبور است. محل و جهت انتخابی در همین مرورگر ذخیره می‌شود.</p></div>
 <label for="modelFile">مدل رادیاتور (ONNX)</label>
 <input id="modelFile" type="file" accept=".onnx,application/octet-stream">
 <div class="ai-status" id="aiStatus" role="status">مدلی بارگذاری نشده است؛ شمارش خودکار فعال نیست.</div>
