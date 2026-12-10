@@ -35,6 +35,7 @@ let aiTracker = null;
 let aiLoopRunning = false;
 let aiModelUrl = null;
 let aiBusy = false;
+let aiRunGeneration = 0;
 let aiLastDetections = [];
 let aiCountBase = count;
 const AI_LINE_STORAGE = "rc_ai_line_settings";
@@ -93,7 +94,7 @@ async function loadOrtRuntime() {
 
 async function stopAi({ disposeModel = false } = {}) {
   aiLoopRunning = false;
-  aiBusy = false;
+  aiRunGeneration += 1;
   $("stopAi").disabled = true;
   if (disposeModel && aiDetector) {
     try { await aiDetector.dispose(); } catch (_) {}
@@ -107,6 +108,11 @@ async function stopAi({ disposeModel = false } = {}) {
 async function startAiLoop() {
   const video = $("video");
   if (!aiDetector || !countStream || aiLoopRunning || !video.videoWidth) return;
+  if (aiBusy) {
+    setTimeout(() => { if (countStream && aiDetector && !aiLoopRunning) startAiLoop(); }, 100);
+    return;
+  }
+  const runGeneration = ++aiRunGeneration;
   const { RadiatorLineCounter } = await import("./ai/web/line-counter.js");
   aiCountBase = count; // Preserve the visible total across camera stop/restart.
   aiTracker = new RadiatorLineCounter({
@@ -120,12 +126,16 @@ async function startAiLoop() {
   $("stopAi").disabled = false;
   setAiStatus("مدل آماده است؛ تشخیص زنده فعال شد.");
   const loop = async () => {
-    if (!aiLoopRunning || !countStream || !aiDetector) return;
+    if (!aiLoopRunning || runGeneration !== aiRunGeneration || !countStream || !aiDetector) return;
     if (aiBusy) { setTimeout(loop, 80); return; }
     aiBusy = true;
     const started = performance.now();
     try {
-      aiLastDetections = await aiDetector.detect(video);
+      const detections = await aiDetector.detect(video);
+      // A stopped/restarted loop must never apply a stale inference result
+      // to the new tracker instance.
+      if (!aiLoopRunning || runGeneration !== aiRunGeneration || !aiTracker) return;
+      aiLastDetections = detections;
       const result = aiTracker.update(aiLastDetections);
       count = aiCountBase + result.total;
       renderCount();
@@ -133,13 +143,15 @@ async function startAiLoop() {
       $("aiMetrics").textContent = `تشخیص: ${aiLastDetections.length} | ردیابی فعال: ${result.activeTracks.length} | زمان پردازش: ${Math.round(performance.now() - started)} ms`;
       setAiStatus("تشخیص خودکار فعال است؛ شمارش هنگام عبور از خط سبز انجام می‌شود.");
     } catch (error) {
-      aiLoopRunning = false;
-      setAiStatus("خطا در اجرای مدل: " + (error?.message || error), true);
-      $("stopAi").disabled = true;
+      if (runGeneration === aiRunGeneration) {
+        aiLoopRunning = false;
+        setAiStatus("خطا در اجرای مدل: " + (error?.message || error), true);
+        $("stopAi").disabled = true;
+      }
     } finally {
       aiBusy = false;
     }
-    if (aiLoopRunning) setTimeout(loop, 120);
+    if (aiLoopRunning && runGeneration === aiRunGeneration) setTimeout(loop, 120);
   };
   loop();
 }
