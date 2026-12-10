@@ -166,9 +166,7 @@ export class RadiatorLineCounter {
         x: (current.center.x - track.center.x) / elapsed,
         y: (current.center.y - track.center.y) / elapsed,
       };
-      const previousSide = signedSide(track.center, this.line);
-      const currentSide = signedSide(current.center, this.line);
-      if (!track.counted && this.crossed(previousSide, currentSide)) {
+      if (!track.counted && this.crossed(track.center, current.center)) {
         track.counted = true;
         this.total += 1;
         events.push({ type: "radiator_counted", trackId: match.id, total: this.total });
@@ -221,12 +219,28 @@ export class RadiatorLineCounter {
     };
   }
 
-  crossed(previousSide, currentSide) {
+  crossed(previousPoint, currentPoint) {
+    const previousSide = signedSide(previousPoint, this.line);
+    const currentSide = signedSide(currentPoint, this.line);
     if (previousSide === 0 || currentSide === 0) return false;
     const negToPos = previousSide < 0 && currentSide > 0;
     const posToNeg = previousSide > 0 && currentSide < 0;
-    if (this.direction === "both") return negToPos || posToNeg;
-    return this.direction === "negative-to-positive" ? negToPos : posToNeg;
+    const allowedDirection = this.direction === "both"
+      ? negToPos || posToNeg
+      : this.direction === "negative-to-positive" ? negToPos : posToNeg;
+    if (!allowedDirection) return false;
+
+    // Check the actual intersection with the finite counting segment.
+    // A crossing of the infinite line extension must not count.
+    const ratio = previousSide / (previousSide - currentSide);
+    const intersectionX = previousPoint.x + ratio * (currentPoint.x - previousPoint.x);
+    const intersectionY = previousPoint.y + ratio * (currentPoint.y - previousPoint.y);
+    const lineX = this.line.x2 - this.line.x1;
+    const lineY = this.line.y2 - this.line.y1;
+    const lengthSquared = lineX * lineX + lineY * lineY;
+    const projection = ((intersectionX - this.line.x1) * lineX
+      + (intersectionY - this.line.y1) * lineY) / lengthSquared;
+    return projection >= 0 && projection <= 1;
   }
 
   reset() {
