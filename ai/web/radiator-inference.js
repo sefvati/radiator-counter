@@ -89,6 +89,7 @@ export class RadiatorOnnxDetector {
     this.session = null;
     this.canvas = null;
     this.context = null;
+    this.inputBuffer = null;
   }
 
   async load() {
@@ -129,7 +130,10 @@ export class RadiatorOnnxDetector {
 
     const rgba = context.getImageData(0, 0, size, size).data;
     const planeSize = size * size;
-    const input = new Float32Array(3 * planeSize);
+    if (!this.inputBuffer || this.inputBuffer.length !== 3 * planeSize) {
+      this.inputBuffer = new Float32Array(3 * planeSize);
+    }
+    const input = this.inputBuffer;
     for (let pixel = 0; pixel < planeSize; pixel++) {
       const offset = pixel * 4;
       input[pixel] = rgba[offset] / 255;
@@ -161,5 +165,6 @@ export class RadiatorOnnxDetector {
     this.session = null;
     this.canvas = null;
     this.context = null;
+    this.inputBuffer = null;
   }
 }
