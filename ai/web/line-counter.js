@@ -89,6 +89,7 @@ export class RadiatorLineCounter {
     direction = "negative-to-positive",
     velocitySmoothing = 0.65,
     iouWeight = 18,
+    shapeWeight = 20,
   }) {
     if (!line || ![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite)) {
       throw new TypeError("A line with finite x1,y1,x2,y2 coordinates is required.");
@@ -102,7 +103,7 @@ export class RadiatorLineCounter {
     if (!["negative-to-positive", "positive-to-negative", "both"].includes(direction)) {
       throw new TypeError("Unsupported crossing direction.");
     }
-    if (!(velocitySmoothing >= 0 && velocitySmoothing < 1) || !(iouWeight >= 0)) {
+    if (!(velocitySmoothing >= 0 && velocitySmoothing < 1) || !(iouWeight >= 0) || !(shapeWeight >= 0)) {
       throw new TypeError("velocitySmoothing must be in [0,1) and iouWeight non-negative.");
     }
     this.line = { ...line };
@@ -112,6 +113,7 @@ export class RadiatorLineCounter {
     this.direction = direction;
     this.velocitySmoothing = velocitySmoothing;
     this.iouWeight = iouWeight;
+    this.shapeWeight = shapeWeight;
     this.tracks = new Map();
     this.nextId = 1;
     this.total = 0;
@@ -140,7 +142,11 @@ export class RadiatorLineCounter {
       const detectionCosts = valid.map(item => {
         const distance = Math.hypot(item.center.x - predicted.x, item.center.y - predicted.y);
         if (distance > gate) return invalidCost;
-        return distance - intersectionOverUnion(track.box, item.detection) * this.iouWeight;
+        const widthMismatch = Math.abs(Math.log(track.box.width / item.detection.width));
+        const heightMismatch = Math.abs(Math.log(track.box.height / item.detection.height));
+        const shapePenalty = (widthMismatch + heightMismatch) * this.shapeWeight;
+        return distance - intersectionOverUnion(track.box, item.detection) * this.iouWeight
+          + shapePenalty;
       });
       return detectionCosts.concat(new Array(trackEntries.length).fill(unmatchedCost));
     });
