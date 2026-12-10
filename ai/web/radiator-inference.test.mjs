@@ -95,7 +95,7 @@ test("reuses the preprocessing buffer across consecutive inference frames", asyn
     inputNames: ["images"],
     outputNames: ["output"],
     async run() {
-      return { output: { data: new Float32Array([10, 10, 30, 30, 0.9, 0]) } };
+      return { output: { data: new Float32Array([1, 1, 5, 5, 0.9, 0]) } };
     },
     async release() {},
   };
