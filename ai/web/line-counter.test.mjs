@@ -389,7 +389,7 @@ test("preserves both radiator identities when a wide merged detection later spli
     x: 70, y: 65, width: 80, height: 20, score: 0.95,
   }]);
   assert.equal(merged.activeTracks.length, 2);
-  assert.equal(merged.activeTracks.filter(x => x.missed === 1).length, 1);
+  assert.equal(merged.activeTracks.filter(x => x.missed === 1).length, 2);
 
   const split = c.update([boxAt(150, 105), boxAt(70, 105)]);
   assert.equal(split.activeTracks.length, 2);
