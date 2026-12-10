@@ -120,3 +120,52 @@ test("reuses the preprocessing buffer across consecutive inference frames", asyn
     else globalThis.document = originalDocument;
   }
 });
+
+
+test("rejects ONNX outputs whose final dimension is not six", async () => {
+  const { RadiatorOnnxDetector } = await import(
+    `data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`
+  );
+  const originalDocument = globalThis.document;
+  globalThis.document = {
+    createElement() {
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            fillRect() {},
+            drawImage() {},
+            getImageData(_x, _y, width, height) {
+              return { data: new Uint8ClampedArray(width * height * 4) };
+            },
+          };
+        },
+      };
+    },
+  };
+  const session = {
+    inputNames: ["images"],
+    outputNames: ["output"],
+    async run() {
+      return { output: { data: new Float32Array(60), dims: [1, 6, 10] } };
+    },
+    async release() {},
+  };
+  const ort = {
+    Tensor: class { constructor() {} },
+    InferenceSession: { async create() { return session; } },
+  };
+  try {
+    const detector = new RadiatorOnnxDetector({ ort, modelUrl: "mock:model", inputSize: 8 });
+    await detector.load();
+    await assert.rejects(
+      detector.detect({ videoWidth: 8, videoHeight: 8 }),
+      /last dimension must be 6/,
+    );
+    await detector.dispose();
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
