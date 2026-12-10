@@ -38,6 +38,7 @@ let aiBusy = false;
 let aiRunGeneration = 0;
 let aiLastDetections = [];
 let aiCountBase = count;
+const AI_TARGET_FPS = 12;
 const AI_LINE_STORAGE = "rc_ai_line_settings";
 let aiLineSettings = (() => { const defaults = { position: 50, direction: "both" }; try { const v = JSON.parse(localStorage.getItem(AI_LINE_STORAGE) || "{}") || {}; return { position: Math.min(90, Math.max(10, Number(v.position) || defaults.position)), direction: ["both", "negative-to-positive", "positive-to-negative"].includes(v.direction) ? v.direction : defaults.direction }; } catch (_) { return defaults; } })();
 function saveAiLineSettings() { localStorage.setItem(AI_LINE_STORAGE, JSON.stringify(aiLineSettings)); }
@@ -128,7 +129,7 @@ async function startAiLoop() {
   setAiStatus("مدل آماده است؛ تشخیص زنده فعال شد.");
   const loop = async () => {
     if (!aiLoopRunning || runGeneration !== aiRunGeneration || !countStream || !aiDetector) return;
-    if (aiBusy) { setTimeout(loop, 80); return; }
+    if (aiBusy) { setTimeout(loop, 16); return; }
     aiBusy = true;
     const started = performance.now();
     try {
@@ -152,7 +153,11 @@ async function startAiLoop() {
     } finally {
       aiBusy = false;
     }
-    if (aiLoopRunning && runGeneration === aiRunGeneration) setTimeout(loop, 120);
+    if (aiLoopRunning && runGeneration === aiRunGeneration) {
+      const elapsed = performance.now() - started;
+      const wait = Math.max(0, 1000 / AI_TARGET_FPS - elapsed);
+      setTimeout(loop, wait);
+    }
   };
   loop();
 }
