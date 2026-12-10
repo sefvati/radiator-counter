@@ -38,7 +38,7 @@ let aiBusy = false;
 let aiLastDetections = [];
 let aiCountBase = count;
 const AI_LINE_STORAGE = "rc_ai_line_settings";
-let aiLineSettings = (() => { try { const v = JSON.parse(localStorage.getItem(AI_LINE_STORAGE) || "{}"); return { position: Math.min(90, Math.max(10, Number(v.position) || 50)), direction: ["both", "negative-to-positive", "positive-to-negative"].includes(v.direction) ? v.direction : "both" }; } catch (_) { return { position: 50, direction: aiLineSettings.direction }; } })();
+let aiLineSettings = (() => { const defaults = { position: 50, direction: "both" }; try { const v = JSON.parse(localStorage.getItem(AI_LINE_STORAGE) || "{}") || {}; return { position: Math.min(90, Math.max(10, Number(v.position) || defaults.position)), direction: ["both", "negative-to-positive", "positive-to-negative"].includes(v.direction) ? v.direction : defaults.direction }; } catch (_) { return defaults; } })();
 function saveAiLineSettings() { localStorage.setItem(AI_LINE_STORAGE, JSON.stringify(aiLineSettings)); }
 function renderAiLineSettings() { const p = $("linePosition"), d = $("lineDirection"), out = $("linePositionValue"); if (p) p.value = aiLineSettings.position; if (d) d.value = aiLineSettings.direction; if (out) out.textContent = `${aiLineSettings.position}٪`; }
 renderAiLineSettings();
@@ -114,7 +114,7 @@ async function startAiLoop() {
     maxDistance: Math.max(60, video.videoWidth * 0.09),
     maxMissedFrames: 10,
     minConfidence: 0.4,
-    direction: "both"
+    direction: aiLineSettings.direction
   });
   aiLoopRunning = true;
   $("stopAi").disabled = false;
