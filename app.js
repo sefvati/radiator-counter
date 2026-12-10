@@ -37,6 +37,13 @@ let aiModelUrl = null;
 let aiBusy = false;
 let aiLastDetections = [];
 let aiCountBase = count;
+const AI_LINE_STORAGE = "rc_ai_line_settings";
+let aiLineSettings = (() => { try { const v = JSON.parse(localStorage.getItem(AI_LINE_STORAGE) || "{}"); return { position: Math.min(90, Math.max(10, Number(v.position) || 50)), direction: ["both", "negative-to-positive", "positive-to-negative"].includes(v.direction) ? v.direction : "both" }; } catch (_) { return { position: 50, direction: aiLineSettings.direction }; } })();
+function saveAiLineSettings() { localStorage.setItem(AI_LINE_STORAGE, JSON.stringify(aiLineSettings)); }
+function renderAiLineSettings() { const p = $("linePosition"), d = $("lineDirection"), out = $("linePositionValue"); if (p) p.value = aiLineSettings.position; if (d) d.value = aiLineSettings.direction; if (out) out.textContent = `${aiLineSettings.position}٪`; }
+renderAiLineSettings();
+$("linePosition")?.addEventListener("input", event => { aiLineSettings.position = Math.min(90, Math.max(10, Number(event.target.value) || 50)); renderAiLineSettings(); saveAiLineSettings(); if (aiTracker && $("video").videoHeight) aiTracker.line = { x1: 0, y1: $("video").videoHeight * aiLineSettings.position / 100, x2: $("video").videoWidth, y2: $("video").videoHeight * aiLineSettings.position / 100 }; drawAiOverlay(); });
+$("lineDirection")?.addEventListener("change", event => { aiLineSettings.direction = event.target.value; saveAiLineSettings(); if (aiTracker) aiTracker.direction = aiLineSettings.direction; });
 
 function setAiStatus(message, isError = false) {
   const el = $("aiStatus");
@@ -56,7 +63,7 @@ function drawAiOverlay() {
   ctx.clearRect(0, 0, w, h);
   ctx.strokeStyle = "#35d07f";
   ctx.lineWidth = Math.max(2, w / 500);
-  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, h * aiLineSettings.position / 100); ctx.lineTo(w, h * aiLineSettings.position / 100); ctx.stroke();
   ctx.font = `bold ${Math.max(14, w / 45)}px Arial`;
   ctx.fillStyle = "#35d07f";
   for (const d of aiLastDetections) {
@@ -103,7 +110,7 @@ async function startAiLoop() {
   const { RadiatorLineCounter } = await import("./ai/web/line-counter.js");
   aiCountBase = count; // Preserve the visible total across camera stop/restart.
   aiTracker = new RadiatorLineCounter({
-    line: { x1: 0, y1: video.videoHeight / 2, x2: video.videoWidth, y2: video.videoHeight / 2 },
+    line: { x1: 0, y1: video.videoHeight * aiLineSettings.position / 100, x2: video.videoWidth, y2: video.videoHeight * aiLineSettings.position / 100 },
     maxDistance: Math.max(60, video.videoWidth * 0.09),
     maxMissedFrames: 10,
     minConfidence: 0.4,
