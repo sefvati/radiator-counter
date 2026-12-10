@@ -97,7 +97,10 @@ function reidentifyArchivedTracks(lostTracks, detections, frameIndex, {
       const predicted = Math.hypot(x - (cx + track.vx * age), y - (cy + track.vy * age));
       const displacement = Math.hypot(x - cx, y - cy);
       const shape = Math.abs(Math.log((b.x2 - b.x1) / w)) + Math.abs(Math.log((b.y2 - b.y1) / h));
-      const distance = Math.min(predicted, displacement);
+      // Re-identification must follow the motion prediction. Taking the smaller
+      // of predicted and raw displacement can reverse identities when objects
+      // move toward or past one another during an occlusion.
+      const distance = predicted;
       return distance > maxDistance + 2 * age || shape > 0.9 ? unmatchedCost + 1 : distance + shape * 24 + age * 0.05;
     }).concat(new Array(retained.length).fill(unmatchedCost));
   });
