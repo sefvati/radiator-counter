@@ -114,6 +114,7 @@ async function startAiLoop() {
   }
   const runGeneration = ++aiRunGeneration;
   const { RadiatorLineCounter } = await import("./ai/web/line-counter.js");
+  if (runGeneration !== aiRunGeneration || !countStream || !aiDetector) return;
   aiCountBase = count; // Preserve the visible total across camera stop/restart.
   aiTracker = new RadiatorLineCounter({
     line: { x1: 0, y1: video.videoHeight * aiLineSettings.position / 100, x2: video.videoWidth, y2: video.videoHeight * aiLineSettings.position / 100 },
