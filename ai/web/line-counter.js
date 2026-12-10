@@ -189,6 +189,27 @@ export class RadiatorLineCounter {
     const trackEntries = [...this.tracks.entries()];
     const unmatchedCost = this.maxDistance * 1.05;
     const invalidCost = unmatchedCost + this.maxDistance * 1000;
+
+    // A single oversized detection may be the detector's merged view of two
+    // radiators. Do not attach it to either identity or create a third track:
+    // keep the existing tracks alive through their normal missed-frame window.
+    const mergedDetectionIndices = new Set();
+    for (let index = 0; index < valid.length; index++) {
+      const box = valid[index].detection;
+      const covered = trackEntries.filter(([, track]) => {
+        const elapsed = track.missed + 1;
+        const px = track.center.x + track.velocity.x * elapsed;
+        const py = track.center.y + track.velocity.y * elapsed;
+        return Math.abs(px - valid[index].center.x) <= box.width / 2 + track.box.width / 2
+          && Math.abs(py - valid[index].center.y) <= box.height / 2 + track.box.height / 2;
+      });
+      if (covered.length < 2) continue;
+      const typicalWidth = covered.reduce((sum, [, track]) => sum + track.box.width, 0) / covered.length;
+      const typicalHeight = covered.reduce((sum, [, track]) => sum + track.box.height, 0) / covered.length;
+      if (box.width > typicalWidth * 1.8 || box.height > typicalHeight * 1.8) {
+        mergedDetectionIndices.add(index);
+      }
+    }
     const costs = trackEntries.map(([, track]) => {
       const elapsed = track.missed + 1;
       const predicted = {
@@ -196,7 +217,8 @@ export class RadiatorLineCounter {
         y: track.center.y + track.velocity.y * elapsed,
       };
       const gate = this.maxDistance * Math.min(2.5, 1 + track.missed * 0.2);
-      const detectionCosts = valid.map(item => {
+      const detectionCosts = valid.map((item, index) => {
+        if (mergedDetectionIndices.has(index)) return invalidCost;
         const distance = Math.hypot(item.center.x - predicted.x, item.center.y - predicted.y);
         if (distance > gate) return invalidCost;
         const widthMismatch = Math.abs(Math.log(track.box.width / item.detection.width));
@@ -209,7 +231,7 @@ export class RadiatorLineCounter {
     });
     const assignment = minimumCostAssignment(costs);
     const matchedTracks = new Set();
-    const matchedDetections = new Set();
+    const matchedDetections = new Set(mergedDetectionIndices);
     const matches = [];
     for (let row = 0; row < trackEntries.length; row++) {
       const index = assignment[row];
