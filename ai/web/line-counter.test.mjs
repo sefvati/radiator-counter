@@ -369,3 +369,33 @@ test("uses predicted motion rather than nearest stale position when archived tra
   assert.equal(recovered.activeTracks.find(track => track.box.x + track.box.width / 2 === 100).id, idMovingRight);
   assert.equal(recovered.activeTracks.find(track => track.box.x + track.box.width / 2 === 80).id, idMovingLeft);
 });
+
+
+test("preserves both radiator identities when a wide merged detection later splits apart", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 240, x2: 300, y2: 240 },
+    maxDistance: 65,
+    maxMissedFrames: 4,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+    shapeWeight: 8,
+  });
+  const first = c.update([boxAt(70, 35), boxAt(150, 35)]);
+  const leftId = first.activeTracks.find(x => x.box.x + x.box.width / 2 === 70).id;
+  const rightId = first.activeTracks.find(x => x.box.x + x.box.width / 2 === 150).id;
+
+  c.update([boxAt(70, 60), boxAt(150, 60)]);
+  const merged = c.update([{
+    x: 70, y: 65, width: 80, height: 20, score: 0.95,
+  }]);
+  assert.equal(merged.activeTracks.length, 2);
+  assert.equal(merged.activeTracks.filter(x => x.missed === 1).length, 1);
+
+  const split = c.update([boxAt(150, 105), boxAt(70, 105)]);
+  assert.equal(split.activeTracks.length, 2);
+  assert.equal(split.activeTracks.find(x => x.box.x + x.box.width / 2 === 70).id, leftId);
+  assert.equal(split.activeTracks.find(x => x.box.x + x.box.width / 2 === 150).id, rightId);
+  const crossed = c.update([boxAt(150, 250), boxAt(70, 250)]);
+  assert.equal(crossed.total, 2);
+  assert.equal(crossed.events.length, 2);
+});
