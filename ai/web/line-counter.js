@@ -80,6 +80,50 @@ function minimumCostAssignment(costs) {
   return assignment;
 }
 
+
+function reidentifyArchivedTracks(lostTracks, detections, frameIndex, {
+  windowFrames = 30, maxDistance = 90, maxLostTracks = 100, ambiguityMargin = 8,
+} = {}) {
+  const retained = lostTracks.filter(x => frameIndex - x.lastSeenFrame <= windowFrames)
+    .sort((x, y) => y.lastSeenFrame - x.lastSeenFrame).slice(0, maxLostTracks);
+  if (!retained.length || !detections.length) return { matches: [], retained };
+  const unmatchedCost = maxDistance * 2;
+  const costs = retained.map(track => {
+    const age = frameIndex - track.lastSeenFrame;
+    const cx = (track.box.x1 + track.box.x2) / 2, cy = (track.box.y1 + track.box.y2) / 2;
+    const w = track.box.x2 - track.box.x1, h = track.box.y2 - track.box.y1;
+    return detections.map(det => {
+      const b = det.box, x = (b.x1 + b.x2) / 2, y = (b.y1 + b.y2) / 2;
+      const predicted = Math.hypot(x - (cx + track.vx * age), y - (cy + track.vy * age));
+      const displacement = Math.hypot(x - cx, y - cy);
+      const shape = Math.abs(Math.log((b.x2 - b.x1) / w)) + Math.abs(Math.log((b.y2 - b.y1) / h));
+      const distance = Math.min(predicted, displacement);
+      return distance > maxDistance + 2 * age || shape > 0.9 ? unmatchedCost + 1 : distance + shape * 24 + age * 0.05;
+    }).concat(new Array(retained.length).fill(unmatchedCost));
+  });
+  const assignment = minimumCostAssignment(costs), pairs = [];
+  for (let i = 0; i < assignment.length; i++) {
+    const j = assignment[i];
+    if (j >= 0 && j < detections.length && costs[i][j] < unmatchedCost) pairs.push([i, j]);
+  }
+  const matches = [], used = new Set();
+  for (const [i,j] of pairs) {
+    const chosen = costs[i][j];
+    const otherTrack = costs.reduce((v,row,k) => k === i ? v : Math.min(v,row[j]), Infinity);
+    const otherDetection = costs[i].slice(0,detections.length).reduce((v,x,k) => k === j ? v : Math.min(v,x), Infinity);
+    if ((otherTrack < unmatchedCost && otherTrack - chosen < ambiguityMargin)
+      || (otherDetection < unmatchedCost && otherDetection - chosen < ambiguityMargin)) continue;
+    const old = retained[i], box = detections[j].box;
+    const ox = (old.box.x1 + old.box.x2)/2, oy = (old.box.y1 + old.box.y2)/2;
+    const nx = (box.x1 + box.x2)/2, ny = (box.y1 + box.y2)/2;
+    const elapsed = Math.max(1, frameIndex - old.lastSeenFrame);
+    matches.push({ track: { ...old, vx: old.vx * 0.5 + (nx-ox)/elapsed * 0.5,
+      vy: old.vy * 0.5 + (ny-oy)/elapsed * 0.5, box, lastSeenFrame: frameIndex }, detectionIndex:j });
+    used.add(i);
+  }
+  return { matches, retained: retained.filter((_,i) => !used.has(i)) };
+}
+
 export class RadiatorLineCounter {
   constructor({
     line,
@@ -90,6 +134,9 @@ export class RadiatorLineCounter {
     velocitySmoothing = 0.65,
     iouWeight = 18,
     shapeWeight = 20,
+    reidWindowFrames = 30,
+    reidMaxDistance = maxDistance,
+    maxLostTracks = 100,
   }) {
     if (!line || ![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite)) {
       throw new TypeError("A line with finite x1,y1,x2,y2 coordinates is required.");
@@ -114,12 +161,19 @@ export class RadiatorLineCounter {
     this.velocitySmoothing = velocitySmoothing;
     this.iouWeight = iouWeight;
     this.shapeWeight = shapeWeight;
+    if (!Number.isInteger(reidWindowFrames) || reidWindowFrames < 1 || !(reidMaxDistance > 0) || !Number.isInteger(maxLostTracks) || maxLostTracks < 1) throw new TypeError('Re-identification limits must be positive.');
+    this.reidWindowFrames = reidWindowFrames;
+    this.reidMaxDistance = reidMaxDistance;
+    this.maxLostTracks = maxLostTracks;
+    this.frameIndex = 0;
+    this.lostTracks = [];
     this.tracks = new Map();
     this.nextId = 1;
     this.total = 0;
   }
 
   update(detections = []) {
+    this.frameIndex += 1;
     const valid = detections
       .filter(d => d && Number.isFinite(d.x) && Number.isFinite(d.y)
         && Number.isFinite(d.width) && Number.isFinite(d.height)
@@ -192,7 +246,32 @@ export class RadiatorLineCounter {
 
     for (const [id, track] of this.tracks) {
       if (!matchedTracks.has(id)) track.missed += 1;
-      if (track.missed > this.maxMissedFrames) this.tracks.delete(id);
+      if (track.missed > this.maxMissedFrames) {
+        this.lostTracks.push({ id, box: { x1: track.box.x, y1: track.box.y,
+          x2: track.box.x + track.box.width, y2: track.box.y + track.box.height },
+          vx: track.velocity.x, vy: track.velocity.y,
+          lastSeenFrame: Math.max(0, this.frameIndex - track.missed),
+          counted: track.counted, age: track.age });
+        this.tracks.delete(id);
+      }
+    }
+    const remaining = valid.map((item,index) => ({item,index})).filter(x => !matchedDetections.has(x.index));
+    const recovery = reidentifyArchivedTracks(this.lostTracks,
+      remaining.map(x => ({box:{x1:x.item.detection.x,y1:x.item.detection.y,
+        x2:x.item.detection.x+x.item.detection.width,y2:x.item.detection.y+x.item.detection.height}})),
+      this.frameIndex, {windowFrames:this.reidWindowFrames,maxDistance:this.reidMaxDistance,maxLostTracks:this.maxLostTracks});
+    this.lostTracks = recovery.retained;
+    for (const match of recovery.matches) {
+      const old = match.track, {item,index} = remaining[match.detectionIndex];
+      const previous = {x:(old.box.x1+old.box.x2)/2,y:(old.box.y1+old.box.y2)/2};
+      if (!old.counted && this.crossed(previous,item.center)) {
+        old.counted = true; this.total += 1;
+        events.push({type:"radiator_counted",trackId:old.id,total:this.total});
+      }
+      this.tracks.set(old.id,{id:old.id,center:item.center,previousCenter:previous,
+        velocity:{x:old.vx,y:old.vy},box:item.detection,score:item.detection.score,
+        missed:0,age:(old.age||0)+Math.max(1,this.frameIndex-old.lastSeenFrame),counted:Boolean(old.counted)});
+      matchedDetections.add(index);
     }
 
     for (let index = 0; index < valid.length; index++) {
@@ -251,6 +330,8 @@ export class RadiatorLineCounter {
 
   reset() {
     this.tracks.clear();
+    this.lostTracks = [];
+    this.frameIndex = 0;
     this.nextId = 1;
     this.total = 0;
   }
