@@ -160,3 +160,27 @@ test("checks finite bounds correctly for a diagonal counting segment", () => {
   assert.equal(crossed.total, 1);
   assert.equal(crossed.events.length, 1);
 });
+
+test("uses box-shape consistency to preserve IDs when nearby objects converge", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 300, x2: 300, y2: 300 },
+    maxDistance: 60,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+    shapeWeight: 20,
+  });
+  const small = { x: 70, y: 50, width: 20, height: 20, score: 0.9 };
+  const large = { x: 95, y: 45, width: 50, height: 30, score: 0.9 };
+  const first = counter.update([small, large]);
+  const smallId = first.activeTracks.find(track => track.box.width === 20).id;
+  const largeId = first.activeTracks.find(track => track.box.width === 50).id;
+
+  // The detections are close and arrive in reversed order. Position alone
+  // would prefer the wrong pairing; stable box dimensions disambiguate them.
+  const next = counter.update([
+    { x: 75, y: 45, width: 50, height: 30, score: 0.9 },
+    { x: 94, y: 50, width: 20, height: 20, score: 0.9 },
+  ]);
+  assert.equal(next.activeTracks.find(track => track.box.width === 20).id, smallId);
+  assert.equal(next.activeTracks.find(track => track.box.width === 50).id, largeId);
+});
