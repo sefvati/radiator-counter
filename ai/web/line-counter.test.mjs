@@ -299,3 +299,36 @@ test("creates a new ID when a detection cannot match archived tracks", () => {
   const r = c.update([boxAt(400,40)]);
   assert.equal(r.activeTracks.length,1); assert.notEqual(r.activeTracks[0].id,id);
 });
+
+
+test("does not recover an archived identity after the re-identification window expires", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 250, x2: 300, y2: 250 },
+    maxDistance: 60,
+    maxMissedFrames: 0,
+    reidWindowFrames: 2,
+  });
+  const originalId = c.update([boxAt(50, 40)]).activeTracks[0].id;
+  c.update([]);
+  c.update([]);
+  c.update([]);
+  const afterExpiry = c.update([boxAt(50, 40)]);
+  assert.equal(afterExpiry.activeTracks.length, 1);
+  assert.notEqual(afterExpiry.activeTracks[0].id, originalId);
+});
+
+test("bounds the archived track pool to the configured maximum", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 250, x2: 300, y2: 250 },
+    maxDistance: 60,
+    maxMissedFrames: 0,
+    maxLostTracks: 1,
+  });
+  const first = c.update([boxAt(50, 40), boxAt(200, 40)]);
+  const ids = first.activeTracks.map(track => track.id);
+  c.update([]);
+  const nearRetained = c.update([boxAt(50, 40)]);
+  assert.equal(nearRetained.activeTracks.length, 1);
+  assert.ok(ids.includes(nearRetained.activeTracks[0].id));
+  assert.equal(nearRetained.activeTracks[0].id, ids[0]);
+});
