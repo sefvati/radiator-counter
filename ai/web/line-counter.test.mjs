@@ -184,3 +184,27 @@ test("uses box-shape consistency to preserve IDs when nearby objects converge", 
   assert.equal(next.activeTracks.find(track => track.box.width === 20).id, smallId);
   assert.equal(next.activeTracks.find(track => track.box.width === 50).id, largeId);
 });
+
+test("recovers a moving track across a two-frame occlusion and counts the crossing once", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 100, x2: 200, y2: 100 },
+    maxDistance: 35,
+    maxMissedFrames: 3,
+    velocitySmoothing: 0,
+    direction: "negative-to-positive",
+  });
+  const first = counter.update([boxAt(50, 55)]);
+  const id = first.activeTracks[0].id;
+  counter.update([boxAt(50, 75)]);
+  counter.update([]);
+  counter.update([]);
+  const recovered = counter.update([boxAt(50, 135)]);
+  assert.equal(recovered.activeTracks.length, 1);
+  assert.equal(recovered.activeTracks[0].id, id);
+  assert.equal(recovered.total, 1);
+  assert.equal(recovered.events.length, 1);
+
+  const continued = counter.update([boxAt(50, 155)]);
+  assert.equal(continued.total, 1);
+  assert.equal(continued.events.length, 0);
+});
