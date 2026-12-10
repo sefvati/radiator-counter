@@ -441,3 +441,29 @@ test("does not treat a large detection covering only one track as a merged objec
   assert.equal(next.activeTracks.find(t => t.box === largeSingle).id, idAtLeft);
   assert.equal(next.activeTracks.find(t => t.id !== idAtLeft).missed, 1);
 });
+
+
+test("recovers and counts each radiator after a merged view outlasts the active-track window", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 100, x2: 300, y2: 100 },
+    maxDistance: 70,
+    maxMissedFrames: 1,
+    reidWindowFrames: 20,
+    reidMaxDistance: 90,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+    shapeWeight: 8,
+    direction: "negative-to-positive",
+  });
+  const first = c.update([boxAt(70, 35), boxAt(170, 35)]);
+  const ids = first.activeTracks.map(t => t.id).sort((a, b) => a - b);
+  c.update([boxAt(70, 60), boxAt(170, 60)]);
+  c.update([{ x: 60, y: 75, width: 120, height: 20, score: 0.95 }]);
+  const stillMerged = c.update([{ x: 60, y: 100, width: 120, height: 20, score: 0.95 }]);
+  assert.equal(stillMerged.activeTracks.length, 0);
+  const recovered = c.update([boxAt(170, 135), boxAt(70, 135)]);
+  assert.equal(recovered.activeTracks.length, 2);
+  assert.deepEqual(recovered.activeTracks.map(t => t.id).sort((a, b) => a - b), ids);
+  assert.equal(recovered.total, 2);
+  assert.equal(recovered.events.length, 2);
+});
