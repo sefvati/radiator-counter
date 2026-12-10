@@ -27,7 +27,7 @@ self.addEventListener("fetch",event=>{
       try{
         const response=await fetch(request);
         if(response.ok && response.type!=="opaque"){
-          await cache.put(request,response.clone());
+          try{await cache.put(request,response.clone());}catch(_){/* Some CDN responses are not cacheable; keep the live response. */}
         }
         return response;
       }catch(error){
