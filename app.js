@@ -37,6 +37,7 @@ let aiModelUrl = null;
 let aiBusy = false;
 let aiRunGeneration = 0;
 let aiLastDetections = [];
+let aiFrameTimes = [];
 let aiCountBase = count;
 const AI_TARGET_FPS = 12;
 const AI_LINE_STORAGE = "rc_ai_line_settings";
@@ -104,6 +105,8 @@ async function stopAi({ disposeModel = false } = {}) {
   }
   if (aiTracker) { aiTracker.reset(); aiTracker = null; }
   aiLastDetections = [];
+  aiFrameTimes = [];
+  $("aiMetrics").textContent = "تشخیص: — | FPS واقعی: — | زمان پردازش: —";
   drawAiOverlay();
 }
 
@@ -125,6 +128,7 @@ async function startAiLoop() {
     minConfidence: 0.4,
     direction: aiLineSettings.direction
   });
+  aiFrameTimes = [];
   aiLoopRunning = true;
   $("stopAi").disabled = false;
   setAiStatus("مدل آماده است؛ تشخیص زنده فعال شد.");
@@ -143,7 +147,13 @@ async function startAiLoop() {
       count = aiCountBase + result.total;
       renderCount();
       drawAiOverlay();
-      $("aiMetrics").textContent = `تشخیص: ${aiLastDetections.length} | ردیابی فعال: ${result.activeTracks.length} | زمان پردازش: ${Math.round(performance.now() - started)} ms`;
+      const completedAt = performance.now();
+      aiFrameTimes.push(completedAt);
+      while (aiFrameTimes.length > 1 && completedAt - aiFrameTimes[0] > 2000) aiFrameTimes.shift();
+      const measuredFps = aiFrameTimes.length > 1
+        ? (aiFrameTimes.length - 1) * 1000 / (aiFrameTimes[aiFrameTimes.length - 1] - aiFrameTimes[0])
+        : 0;
+      $("aiMetrics").textContent = `تشخیص: ${aiLastDetections.length} | ردیابی فعال: ${result.activeTracks.length} | FPS واقعی: ${measuredFps.toFixed(1)} (هدف 12) | زمان پردازش: ${Math.round(completedAt - started)} ms`;
       setAiStatus("تشخیص خودکار فعال است؛ شمارش هنگام عبور از خط سبز انجام می‌شود.");
     } catch (error) {
       if (runGeneration === aiRunGeneration) {
