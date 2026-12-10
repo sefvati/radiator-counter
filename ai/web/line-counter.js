@@ -24,6 +24,62 @@ function intersectionOverUnion(a, b) {
   return union > 0 ? intersection / union : 0;
 }
 
+
+function minimumCostAssignment(costs) {
+  const rows = costs.length;
+  if (!rows) return [];
+  const columns = costs[0].length;
+  const u = new Array(rows + 1).fill(0);
+  const v = new Array(columns + 1).fill(0);
+  const p = new Array(columns + 1).fill(0);
+  const way = new Array(columns + 1).fill(0);
+
+  for (let i = 1; i <= rows; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Array(columns + 1).fill(Infinity);
+    const used = new Array(columns + 1).fill(false);
+    do {
+      used[j0] = true;
+      const i0 = p[j0];
+      let delta = Infinity;
+      let j1 = 0;
+      for (let j = 1; j <= columns; j++) {
+        if (used[j]) continue;
+        const current = costs[i0 - 1][j - 1] - u[i0] - v[j];
+        if (current < minv[j]) {
+          minv[j] = current;
+          way[j] = j0;
+        }
+        if (minv[j] < delta) {
+          delta = minv[j];
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= columns; j++) {
+        if (used[j]) {
+          u[p[j]] += delta;
+          v[j] -= delta;
+        } else {
+          minv[j] -= delta;
+        }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do {
+      const j1 = way[j0];
+      p[j0] = p[j1];
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+
+  const assignment = new Array(rows).fill(-1);
+  for (let j = 1; j <= columns; j++) {
+    if (p[j] > 0) assignment[p[j] - 1] = j - 1;
+  }
+  return assignment;
+}
+
 export class RadiatorLineCounter {
   constructor({
     line,
@@ -69,33 +125,36 @@ export class RadiatorLineCounter {
         && Number.isFinite(d.score) && d.score >= this.minConfidence)
       .map(d => ({ detection: d, center: centerOf(d) }));
 
-    const candidates = [];
-    for (const [id, track] of this.tracks) {
+    // Solve the whole frame assignment together. Dummy columns let a track
+    // remain unmatched instead of stealing a detection from a better global match.
+    const trackEntries = [...this.tracks.entries()];
+    const unmatchedCost = this.maxDistance * 1.05;
+    const invalidCost = unmatchedCost + this.maxDistance * 1000;
+    const costs = trackEntries.map(([, track]) => {
       const elapsed = track.missed + 1;
       const predicted = {
         x: track.center.x + track.velocity.x * elapsed,
         y: track.center.y + track.velocity.y * elapsed,
       };
-      for (let index = 0; index < valid.length; index++) {
-        const item = valid[index];
+      const gate = this.maxDistance * Math.min(2.5, 1 + track.missed * 0.2);
+      const detectionCosts = valid.map(item => {
         const distance = Math.hypot(item.center.x - predicted.x, item.center.y - predicted.y);
-        const gate = this.maxDistance * Math.min(2.5, 1 + track.missed * 0.2);
-        if (distance > gate) continue;
-        const iou = intersectionOverUnion(track.box, item.detection);
-        const cost = distance - iou * this.iouWeight;
-        candidates.push({ id, index, cost, distance });
-      }
-    }
-    candidates.sort((a, b) => a.cost - b.cost || a.distance - b.distance);
-
+        if (distance > gate) return invalidCost;
+        return distance - intersectionOverUnion(track.box, item.detection) * this.iouWeight;
+      });
+      return detectionCosts.concat(new Array(trackEntries.length).fill(unmatchedCost));
+    });
+    const assignment = minimumCostAssignment(costs);
     const matchedTracks = new Set();
     const matchedDetections = new Set();
     const matches = [];
-    for (const candidate of candidates) {
-      if (matchedTracks.has(candidate.id) || matchedDetections.has(candidate.index)) continue;
-      matchedTracks.add(candidate.id);
-      matchedDetections.add(candidate.index);
-      matches.push(candidate);
+    for (let row = 0; row < trackEntries.length; row++) {
+      const index = assignment[row];
+      if (index < 0 || index >= valid.length || costs[row][index] >= unmatchedCost) continue;
+      const [id] = trackEntries[row];
+      matchedTracks.add(id);
+      matchedDetections.add(index);
+      matches.push({ id, index });
     }
 
     const events = [];
