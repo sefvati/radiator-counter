@@ -89,3 +89,25 @@ test("keeps two separated moving objects in distinct tracks", () => {
   assert.equal(crossed.total, 2);
 });
 
+
+test("counts two close conveyor objects once despite detection order changes and a short occlusion", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 160, x2: 240, y2: 160 },
+    maxDistance: 42,
+    maxMissedFrames: 3,
+    velocitySmoothing: 0,
+    direction: "negative-to-positive",
+  });
+  const a = boxAt(90, 50);
+  const b = boxAt(126, 50);
+  const first = counter.update([a, b]);
+  const ids = first.activeTracks.map(t => t.id).sort((x, y) => x - y);
+  counter.update([boxAt(126, 78), boxAt(90, 78)]);
+  counter.update([boxAt(90, 108)]); // second object is briefly occluded
+  const recovered = counter.update([boxAt(126, 136), boxAt(90, 136)]);
+  assert.deepEqual(recovered.activeTracks.map(t => t.id).sort((x, y) => x - y), ids);
+  const crossed = counter.update([boxAt(126, 174), boxAt(90, 174)]);
+  assert.equal(crossed.total, 2);
+  assert.equal(crossed.events.length, 2);
+  assert.equal(counter.update([boxAt(90, 195), boxAt(126, 195)]).total, 2);
+});
