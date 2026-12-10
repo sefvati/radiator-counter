@@ -117,7 +117,7 @@ function reidentifyArchivedTracks(lostTracks, detections, frameIndex, {
     const ox = (old.box.x1 + old.box.x2)/2, oy = (old.box.y1 + old.box.y2)/2;
     const nx = (box.x1 + box.x2)/2, ny = (box.y1 + box.y2)/2;
     const elapsed = Math.max(1, frameIndex - old.lastSeenFrame);
-    matches.push({ track: { ...old, vx: old.vx * 0.5 + (nx-ox)/elapsed * 0.5,
+    matches.push({ track: { ...old, previousCenter: {x:ox,y:oy}, vx: old.vx * 0.5 + (nx-ox)/elapsed * 0.5,
       vy: old.vy * 0.5 + (ny-oy)/elapsed * 0.5, box, lastSeenFrame: frameIndex }, detectionIndex:j });
     used.add(i);
   }
@@ -263,7 +263,7 @@ export class RadiatorLineCounter {
     this.lostTracks = recovery.retained;
     for (const match of recovery.matches) {
       const old = match.track, {item,index} = remaining[match.detectionIndex];
-      const previous = {x:(old.box.x1+old.box.x2)/2,y:(old.box.y1+old.box.y2)/2};
+      const previous = old.previousCenter || {x:(old.box.x1+old.box.x2)/2,y:(old.box.y1+old.box.y2)/2};
       if (!old.counted && this.crossed(previous,item.center)) {
         old.counted = true; this.total += 1;
         events.push({type:"radiator_counted",trackId:old.id,total:this.total});
