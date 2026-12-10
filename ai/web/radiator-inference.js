@@ -97,9 +97,12 @@ export class RadiatorOnnxDetector {
       executionProviders: ["webgpu", "wasm"],
       graphOptimizationLevel: "all",
     });
-    const input = this.session.inputNames[0];
+    const input = this.session.inputNames?.[0];
+    const output = this.session.outputNames?.[0];
     if (!input) throw new Error("ONNX model has no input.");
+    if (!output) throw new Error("ONNX model has no output.");
     this.inputName = input;
+    this.outputName = output;
     return this;
   }
 
@@ -143,9 +146,18 @@ export class RadiatorOnnxDetector {
 
     const tensor = new this.ort.Tensor("float32", input, [1, 3, size, size]);
     const results = await this.session.run({ [this.inputName]: tensor });
-    const outputName = this.session.outputNames[0];
-    const output = results[outputName];
-    if (!output?.data) throw new Error("Expected first ONNX output tensor was not returned.");
+    const output = results[this.outputName];
+    if (!output?.data) throw new Error("Expected ONNX output tensor was not returned.");
+    if (!ArrayBuffer.isView(output.data)) throw new Error("ONNX output data must be a typed numeric array.");
+    if (output.data.length % 6 !== 0) throw new Error("Incompatible ONNX output: expected rows of 6 values (x1,y1,x2,y2,confidence,classId).");
+    if (Array.isArray(output.dims) && output.dims.length) {
+      if (output.dims[output.dims.length - 1] !== 6) {
+        throw new Error(`Incompatible ONNX output shape [${output.dims.join(",")}]: last dimension must be 6.`);
+      }
+      if (output.dims.length >= 3 && output.dims[0] !== 1) {
+        throw new Error(`Incompatible ONNX output batch size ${output.dims[0]}: expected 1.`);
+      }
+    }
 
     return decodeYolo26(output.data, {
       inputWidth: size,
