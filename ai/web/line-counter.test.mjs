@@ -208,3 +208,35 @@ test("recovers a moving track across a two-frame occlusion and counts the crossi
   assert.equal(continued.total, 1);
   assert.equal(continued.events.length, 0);
 });
+
+test("keeps two identities through a shared one-detection occlusion", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 260, x2: 300, y2: 260 },
+    maxDistance: 55,
+    maxMissedFrames: 3,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+    shapeWeight: 12,
+  });
+  const first = counter.update([boxAt(70, 40), boxAt(150, 40)]);
+  const idByX = new Map(first.activeTracks.map(track => [
+    track.box.x + track.box.width / 2,
+    track.id,
+  ]));
+
+  counter.update([boxAt(90, 65), boxAt(130, 65)]);
+  // Both objects overlap in the image; detector reports only one merged box.
+  const merged = counter.update([{
+    x: 100, y: 55, width: 20, height: 20, score: 0.9,
+  }]);
+  assert.equal(merged.activeTracks.length, 2);
+  assert.equal(merged.activeTracks.filter(track => track.missed === 1).length, 1);
+
+  // Once separated, both detections should reconnect to their predicted tracks.
+  const recovered = counter.update([boxAt(110, 105), boxAt(110, 105)]);
+  assert.equal(recovered.activeTracks.length, 2);
+  assert.deepEqual(
+    recovered.activeTracks.map(track => track.id).sort((a, b) => a - b),
+    [...idByX.values()].sort((a, b) => a - b),
+  );
+});
