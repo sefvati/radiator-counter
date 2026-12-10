@@ -348,3 +348,24 @@ test("does not arbitrarily assign one of two equally plausible archived identiti
   assert.equal(ambiguous.activeTracks.length, 1);
   assert.ok(!oldIds.includes(ambiguous.activeTracks[0].id));
 });
+
+
+test("uses predicted motion rather than nearest stale position when archived tracks converge", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 300, x2: 300, y2: 300 },
+    maxDistance: 80,
+    reidMaxDistance: 80,
+    maxMissedFrames: 0,
+    reidWindowFrames: 10,
+    velocitySmoothing: 0,
+  });
+  const first = c.update([boxAt(40, 50), boxAt(140, 50)]);
+  const idMovingRight = first.activeTracks.find(track => track.box.x + track.box.width / 2 === 40).id;
+  const idMovingLeft = first.activeTracks.find(track => track.box.x + track.box.width / 2 === 140).id;
+  c.update([boxAt(60, 50), boxAt(120, 50)]);
+  c.update([]); // both tracks are archived with opposing velocities
+  const recovered = c.update([boxAt(100, 50), boxAt(80, 50)]);
+  assert.equal(recovered.activeTracks.length, 2);
+  assert.equal(recovered.activeTracks.find(track => track.box.x + track.box.width / 2 === 100).id, idMovingRight);
+  assert.equal(recovered.activeTracks.find(track => track.box.x + track.box.width / 2 === 80).id, idMovingLeft);
+});
