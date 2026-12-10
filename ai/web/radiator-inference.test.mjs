@@ -52,3 +52,71 @@ test("accepts flat Float32Array output and rejects malformed shape", () => {
   assert.equal(result.length, 1);
   assert.throws(() => decodeYolo26(new Float32Array([1, 2, 3]), base), /divisible by 6/);
 });
+
+
+test("reuses the preprocessing buffer across consecutive inference frames", async () => {
+  const { RadiatorOnnxDetector } = await import(
+    `data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`
+  );
+  const originalDocument = globalThis.document;
+  let frame = 0;
+  globalThis.document = {
+    createElement() {
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            fillRect() {},
+            drawImage() {},
+            getImageData(_x, _y, width, height) {
+              const data = new Uint8ClampedArray(width * height * 4);
+              for (let i = 0; i < data.length; i += 4) {
+                data[i + (frame % 2)] = 255;
+                data[i + 3] = 255;
+              }
+              frame++;
+              return { data };
+            },
+          };
+        },
+      };
+    },
+  };
+  const tensorInputs = [];
+  class Tensor {
+    constructor(_type, data, dims) {
+      this.data = data;
+      this.dims = dims;
+      tensorInputs.push(data);
+    }
+  }
+  const session = {
+    inputNames: ["images"],
+    outputNames: ["output"],
+    async run() {
+      return { output: { data: new Float32Array([10, 10, 30, 30, 0.9, 0]) } };
+    },
+    async release() {},
+  };
+  const ort = {
+    Tensor,
+    InferenceSession: { async create() { return session; } },
+  };
+  try {
+    const detector = new RadiatorOnnxDetector({ ort, modelUrl: "mock:model", inputSize: 8 });
+    await detector.load();
+    const source = { videoWidth: 8, videoHeight: 8 };
+    assert.equal((await detector.detect(source)).length, 1);
+    const firstBuffer = tensorInputs[0];
+    assert.equal((await detector.detect(source)).length, 1);
+    assert.equal(tensorInputs.length, 2);
+    assert.equal(tensorInputs[1], firstBuffer);
+    assert.deepEqual([...tensorInputs[1].slice(0, 3)], [0, 0, 0]);
+    assert.deepEqual([...tensorInputs[1].slice(64, 67)], [1, 1, 1]);
+    await detector.dispose();
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
