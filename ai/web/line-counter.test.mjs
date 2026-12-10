@@ -332,3 +332,19 @@ test("bounds the archived track pool to the configured maximum", () => {
   assert.ok(ids.includes(nearRetained.activeTracks[0].id));
   assert.equal(nearRetained.activeTracks[0].id, ids[0]);
 });
+
+
+test("does not arbitrarily assign one of two equally plausible archived identities", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 260, x2: 300, y2: 260 },
+    maxDistance: 80,
+    maxMissedFrames: 0,
+    reidWindowFrames: 20,
+  });
+  const first = c.update([boxAt(90, 50), boxAt(110, 50)]);
+  const oldIds = first.activeTracks.map(track => track.id);
+  c.update([]);
+  const ambiguous = c.update([boxAt(100, 50)]);
+  assert.equal(ambiguous.activeTracks.length, 1);
+  assert.ok(!oldIds.includes(ambiguous.activeTracks[0].id));
+});
