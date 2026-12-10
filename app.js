@@ -80,6 +80,7 @@ async function loadOrtRuntime() {
   await new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.webgpu.min.js";
+    script.crossOrigin = "anonymous";
     script.async = true;
     script.onload = resolve;
     script.onerror = () => reject(new Error("دریافت ONNX Runtime Web از CDN ناموفق بود."));
