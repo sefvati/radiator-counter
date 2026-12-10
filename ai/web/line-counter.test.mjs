@@ -129,3 +129,19 @@ test("uses a global assignment when a greedy match would strand another track", 
   assert.equal(next.activeTracks.find(track => track.box.x + track.box.width / 2 === 59).id, idsByX.get(70));
   assert.equal(next.activeTracks.find(track => track.box.x + track.box.width / 2 === 39).id, idsByX.get(50));
 });
+
+test("does not count crossings of the infinite line outside the finite segment", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 100, y1: 100, x2: 200, y2: 100 },
+    maxDistance: 80,
+  });
+  counter.update([boxAt(40, 70)]);
+  const outside = counter.update([boxAt(40, 130)]);
+  assert.equal(outside.total, 0);
+
+  counter.reset();
+  counter.update([boxAt(150, 70)]);
+  const inside = counter.update([boxAt(150, 130)]);
+  assert.equal(inside.total, 1);
+  assert.equal(inside.events.length, 1);
+});
