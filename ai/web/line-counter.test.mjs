@@ -240,3 +240,29 @@ test("keeps two identities through a shared one-detection occlusion", () => {
     [...idByX.values()].sort((a, b) => a - b),
   );
 });
+
+test("counts two simultaneous tracks when one crosses during temporary occlusion", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 120, x2: 300, y2: 120 },
+    maxDistance: 45,
+    maxMissedFrames: 3,
+    velocitySmoothing: 0,
+    direction: "negative-to-positive",
+  });
+  const first = counter.update([boxAt(65, 50), boxAt(215, 50)]);
+  const idAtLeft = first.activeTracks.find(track => track.box.x < 100).id;
+  const idAtRight = first.activeTracks.find(track => track.box.x > 100).id;
+
+  counter.update([boxAt(65, 75), boxAt(215, 75)]);
+  // Left radiator is hidden while the right radiator remains visible.
+  counter.update([boxAt(215, 100)]);
+  const recovered = counter.update([boxAt(65, 145), boxAt(215, 145)]);
+  assert.equal(recovered.total, 2);
+  assert.equal(recovered.events.length, 2);
+  assert.equal(recovered.activeTracks.find(track => track.box.x < 100).id, idAtLeft);
+  assert.equal(recovered.activeTracks.find(track => track.box.x > 100).id, idAtRight);
+
+  const continued = counter.update([boxAt(65, 170), boxAt(215, 170)]);
+  assert.equal(continued.total, 2);
+  assert.equal(continued.events.length, 0);
+});
