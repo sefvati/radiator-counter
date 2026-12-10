@@ -42,7 +42,7 @@ let aiLineSettings = (() => { try { const v = JSON.parse(localStorage.getItem(AI
 function saveAiLineSettings() { localStorage.setItem(AI_LINE_STORAGE, JSON.stringify(aiLineSettings)); }
 function renderAiLineSettings() { const p = $("linePosition"), d = $("lineDirection"), out = $("linePositionValue"); if (p) p.value = aiLineSettings.position; if (d) d.value = aiLineSettings.direction; if (out) out.textContent = `${aiLineSettings.position}٪`; }
 renderAiLineSettings();
-$("linePosition")?.addEventListener("input", event => { aiLineSettings.position = Math.min(90, Math.max(10, Number(event.target.value) || 50)); renderAiLineSettings(); saveAiLineSettings(); if (aiTracker && $("video").videoHeight) aiTracker.line = { x1: 0, y1: $("video").videoHeight * aiLineSettings.position / 100, x2: $("video").videoWidth, y2: $("video").videoHeight * aiLineSettings.position / 100 }; drawAiOverlay(); });
+$("linePosition")?.addEventListener("input", event => { aiLineSettings.position = Math.min(90, Math.max(10, Number(event.target.value) || 50)); renderAiLineSettings(); saveAiLineSettings(); if (aiTracker && $("video").videoHeight) { aiCountBase = count; aiTracker.reset(); aiTracker.line = { x1: 0, y1: $("video").videoHeight * aiLineSettings.position / 100, x2: $("video").videoWidth, y2: $("video").videoHeight * aiLineSettings.position / 100 }; } drawAiOverlay(); });
 $("lineDirection")?.addEventListener("change", event => { aiLineSettings.direction = event.target.value; saveAiLineSettings(); if (aiTracker) aiTracker.direction = aiLineSettings.direction; });
 
 function setAiStatus(message, isError = false) {
