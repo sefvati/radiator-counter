@@ -111,3 +111,21 @@ test("counts two close conveyor objects once despite detection order changes and
   assert.equal(crossed.events.length, 2);
   assert.equal(counter.update([boxAt(90, 195), boxAt(126, 195)]).total, 2);
 });
+
+
+test("uses a global assignment when a greedy match would strand another track", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 0, y1: 300, x2: 300, y2: 300 },
+    maxDistance: 25,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+  });
+  const first = counter.update([boxAt(50, 50), boxAt(70, 50)]);
+  const idsByX = new Map(first.activeTracks.map(track => [track.box.x + track.box.width / 2, track.id]));
+  // The first detection is slightly closer to the left track, but is the
+  // only viable match for the right track. A greedy assignment loses an ID.
+  const next = counter.update([boxAt(59, 50), boxAt(39, 50)]);
+  assert.equal(next.activeTracks.length, 2);
+  assert.equal(next.activeTracks.find(track => track.box.x + track.box.width / 2 === 59).id, idsByX.get(70));
+  assert.equal(next.activeTracks.find(track => track.box.x + track.box.width / 2 === 39).id, idsByX.get(50));
+});
