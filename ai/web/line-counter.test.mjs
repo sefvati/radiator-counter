@@ -145,3 +145,18 @@ test("does not count crossings of the infinite line outside the finite segment",
   assert.equal(inside.total, 1);
   assert.equal(inside.events.length, 1);
 });
+
+test("checks finite bounds correctly for a diagonal counting segment", () => {
+  const counter = new RadiatorLineCounter({
+    line: { x1: 100, y1: 100, x2: 200, y2: 200 },
+    maxDistance: 90,
+  });
+  counter.update([boxAt(30, 110)]);
+  assert.equal(counter.update([boxAt(30, 70)]).total, 0);
+
+  counter.reset();
+  counter.update([boxAt(140, 100)]);
+  const crossed = counter.update([boxAt(160, 200)]);
+  assert.equal(crossed.total, 1);
+  assert.equal(crossed.events.length, 1);
+});
