@@ -266,3 +266,36 @@ test("counts two simultaneous tracks when one crosses during temporary occlusion
   assert.equal(continued.total, 2);
   assert.equal(continued.events.length, 0);
 });
+
+
+test("recovers an expired track with its original ID instead of creating a new one", () => {
+  const c = new RadiatorLineCounter({line:{x1:0,y1:100,x2:200,y2:100},maxDistance:60,maxMissedFrames:1});
+  const id = c.update([boxAt(50,40)]).activeTracks[0].id;
+  c.update([]); c.update([]);
+  const r = c.update([boxAt(52,45)]);
+  assert.equal(r.activeTracks.length,1); assert.equal(r.activeTracks[0].id,id);
+});
+test("preserves counted state across expiry and prevents a duplicate count", () => {
+  const c = new RadiatorLineCounter({line:{x1:0,y1:100,x2:200,y2:100},maxDistance:70,maxMissedFrames:1,direction:"negative-to-positive"});
+  const id = c.update([boxAt(50,70)]).activeTracks[0].id;
+  assert.equal(c.update([boxAt(50,120)]).total,1);
+  c.update([]); c.update([]);
+  const r = c.update([boxAt(50,145)]);
+  assert.equal(r.activeTracks[0].id,id); assert.equal(r.activeTracks[0].counted,true);
+  assert.equal(r.total,1); assert.equal(r.events.length,0);
+});
+test("counts a crossing during the archived gap once", () => {
+  const c = new RadiatorLineCounter({line:{x1:0,y1:100,x2:200,y2:100},maxDistance:80,maxMissedFrames:0,direction:"negative-to-positive"});
+  const id = c.update([boxAt(50,70)]).activeTracks[0].id;
+  c.update([]);
+  const r = c.update([boxAt(50,130)]);
+  assert.equal(r.activeTracks[0].id,id); assert.equal(r.total,1); assert.equal(r.events.length,1);
+  assert.equal(c.update([boxAt(50,145)]).total,1);
+});
+test("creates a new ID when a detection cannot match archived tracks", () => {
+  const c = new RadiatorLineCounter({line:{x1:0,y1:100,x2:200,y2:100},maxDistance:20,maxMissedFrames:0});
+  const id = c.update([boxAt(40,40)]).activeTracks[0].id;
+  c.update([]);
+  const r = c.update([boxAt(400,40)]);
+  assert.equal(r.activeTracks.length,1); assert.notEqual(r.activeTracks[0].id,id);
+});
