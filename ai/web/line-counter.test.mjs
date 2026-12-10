@@ -400,3 +400,44 @@ test("preserves both radiator identities when a wide merged detection later spli
   assert.equal(crossed.total, 2);
   assert.equal(crossed.events.length, 2);
 });
+
+
+test("preserves three radiator identities through one merged detection and a later split", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 280, x2: 320, y2: 280 },
+    maxDistance: 75,
+    maxMissedFrames: 4,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+    shapeWeight: 8,
+  });
+  const centers = [40, 120, 200];
+  const first = c.update(centers.map(x => boxAt(x, 35)));
+  const ids = new Map(first.activeTracks.map(t => [t.box.x + t.box.width / 2, t.id]));
+  c.update(centers.map(x => boxAt(x, 60)));
+  const merged = c.update([{ x: 30, y: 65, width: 180, height: 20, score: 0.95 }]);
+  assert.equal(merged.activeTracks.length, 3);
+  assert.equal(merged.activeTracks.filter(t => t.missed === 1).length, 3);
+  const split = c.update([boxAt(200, 105), boxAt(40, 105), boxAt(120, 105)]);
+  assert.equal(split.activeTracks.length, 3);
+  for (const track of split.activeTracks) {
+    const x = track.box.x + track.box.width / 2;
+    assert.equal(track.id, ids.get(x));
+  }
+});
+
+test("does not treat a large detection covering only one track as a merged object", () => {
+  const c = new RadiatorLineCounter({
+    line: { x1: 0, y1: 280, x2: 320, y2: 280 },
+    maxDistance: 70,
+    velocitySmoothing: 0,
+    iouWeight: 0,
+  });
+  const first = c.update([boxAt(50, 40), boxAt(250, 40)]);
+  const idAtLeft = first.activeTracks.find(t => t.box.x + t.box.width / 2 === 50).id;
+  const largeSingle = { x: 25, y: 55, width: 50, height: 30, score: 0.95 };
+  const next = c.update([largeSingle]);
+  assert.equal(next.activeTracks.length, 2);
+  assert.equal(next.activeTracks.find(t => t.box === largeSingle).id, idAtLeft);
+  assert.equal(next.activeTracks.find(t => t.id !== idAtLeft).missed, 1);
+});
