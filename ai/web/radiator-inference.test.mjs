@@ -169,3 +169,50 @@ test("rejects ONNX outputs whose final dimension is not six", async () => {
     else globalThis.document = originalDocument;
   }
 });
+
+
+test("rejects ONNX output tensors whose declared dimensions do not match their data", async () => {
+  const { RadiatorOnnxDetector } = await import(
+    `data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`
+  );
+  const originalDocument = globalThis.document;
+  globalThis.document = {
+    createElement() {
+      return {
+        getContext() {
+          return {
+            fillRect() {},
+            drawImage() {},
+            getImageData(_x, _y, width, height) {
+              return { data: new Uint8ClampedArray(width * height * 4) };
+            },
+          };
+        },
+      };
+    },
+  };
+  const session = {
+    inputNames: ["images"],
+    outputNames: ["output"],
+    async run() {
+      return { output: { data: new Float32Array(6), dims: [1, 10, 6] } };
+    },
+    async release() {},
+  };
+  const ort = {
+    Tensor: class { constructor() {} },
+    InferenceSession: { async create() { return session; } },
+  };
+  try {
+    const detector = new RadiatorOnnxDetector({ ort, modelUrl: "mock:model", inputSize: 8 });
+    await detector.load();
+    await assert.rejects(
+      detector.detect({ videoWidth: 8, videoHeight: 8 }),
+      /shape requires 60 values but tensor contains 6/,
+    );
+    await detector.dispose();
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
