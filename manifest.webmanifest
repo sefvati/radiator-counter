@@ -1,1 +1,11 @@
-{"name":"رادیاتور شمار","short_name":"رادیاتور شمار","start_url":"./index.html","display":"standalone","background_color":"#eef2f5","theme_color":"#123047","lang":"fa","dir":"rtl"}
+{
+  "name": "رادیاتور شمار",
+  "short_name": "رادیاتور شمار",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08131d",
+  "theme_color": "#123e4a",
+  "lang": "fa",
+  "dir": "rtl"
+}
