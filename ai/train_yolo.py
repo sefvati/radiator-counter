@@ -71,6 +71,15 @@ def main() -> None:
             "Dataset YAML must define exactly one class named 'radiator' (class id 0)."
         )
 
+    expected_splits = {"train": "images/train", "val": "images/val"}
+    for split_name, expected_path in expected_splits.items():
+        configured_split = Path(str(dataset_config.get(split_name, "")))
+        if configured_split.as_posix().rstrip("./") != expected_path:
+            raise SystemExit(
+                f"Dataset YAML '{split_name}' must be '{expected_path}' so the "
+                "pre-training audit checks the exact folders used by YOLO."
+            )
+
     configured_root = dataset_config.get("path") or data.parent
     dataset_root = Path(configured_root).expanduser()
     if not dataset_root.is_absolute():
