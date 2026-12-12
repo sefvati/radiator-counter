@@ -11,7 +11,37 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":
 function renderCount(){$("count").textContent=count;$("adjust").value=count;}
 function renderRecords(){$("records").innerHTML=records.length?records.slice().reverse().map(r=>`<div class="record"><b>${escapeHtml(r.op)}</b> — ${r.count} عدد<br>${escapeHtml(r.date)} ${r.memo?"— "+escapeHtml(r.memo):""}</div>`).join(""):"هنوز گزارشی ذخیره نشده است.";}
 function stop(which){let s=which==="count"?countStream:dataStream;if(s)s.getTracks().forEach(t=>t.stop());if(which==="count"){countStream=null;$("video").srcObject=null;$("startCamera").disabled=false;$("captureCount").disabled=true;$("stopCamera").disabled=true;$("cameraHint").hidden=false;}else{dataStream=null;$("datasetVideo").srcObject=null;$("datasetCamera").disabled=false;$("addSample").disabled=true;$("datasetStop").disabled=true;$("datasetHint").hidden=false;}}
-async function start(which){try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(which==="count"){countStream=s;$("video").srcObject=s;$("cameraHint").hidden=true;$("startCamera").disabled=true;$("captureCount").disabled=false;$("stopCamera").disabled=false;}else{dataStream=s;$("datasetVideo").srcObject=s;$("datasetHint").hidden=true;$("datasetCamera").disabled=true;$("addSample").disabled=false;$("datasetStop").disabled=false;}}catch(e){alert("دوربین فعال نشد. مجوز دوربین و باز شدن صفحه با HTTPS را بررسی کنید.");}}
+async function start(which){
+ const isCount=which==="count";
+ const video=$(isCount?"video":"datasetVideo");
+ let stream=null;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("مرورگر یا نشانی فعلی از دوربین پشتیبانی نمی‌کند؛ صفحه باید با HTTPS باز شود.");
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;
+  await video.play();
+  if(isCount){
+   countStream=stream;$("cameraHint").hidden=true;$("startCamera").disabled=true;$("captureCount").disabled=true;$("stopCamera").disabled=false;
+   setAiStatus(aiDetector?"دوربین فعال است؛ در حال آماده‌سازی تشخیص زنده…":"دوربین فعال است؛ "+( $("aiStatus")?.textContent||"مدل تشخیص هنوز آماده نیست"));
+   stream.getVideoTracks().forEach(track=>track.addEventListener("ended",()=>{if(countStream===stream){stop("count");setAiStatus("اتصال دوربین قطع شد. برای ادامه دوباره دوربین را فعال کنید.",true);}}));
+  }else{
+   dataStream=stream;$("datasetHint").hidden=true;$("datasetCamera").disabled=true;$("addSample").disabled=false;$("datasetStop").disabled=false;
+  }
+ }catch(e){
+  if(stream)stream.getTracks().forEach(track=>track.stop());
+  video.srcObject=null;
+  const messages={
+   NotAllowedError:"مجوز دسترسی به دوربین رد شده است. مجوز Camera را در مرورگر فعال کنید.",
+   NotFoundError:"هیچ دوربین قابل استفاده‌ای در دستگاه پیدا نشد.",
+   NotReadableError:"دوربین در برنامهٔ دیگری مشغول است یا سیستم‌عامل اجازهٔ استفاده نمی‌دهد.",
+   OverconstrainedError:"تنظیمات درخواستی دوربین پشتیبانی نمی‌شود."
+  };
+  const message=messages[e?.name]||e?.message||"خطای ناشناخته در راه‌اندازی دوربین.";
+  if(isCount){countStream=null;$("startCamera").disabled=false;$("stopCamera").disabled=true;setAiStatus("دوربین فعال نشد: "+message,true);}
+  else{dataStream=null;$("datasetCamera").disabled=false;$("datasetStop").disabled=true;}
+  console.error("Camera startup failed:",e);
+ }
+}
 function photo(video){const c=document.createElement("canvas");c.width=video.videoWidth;c.height=video.videoHeight;c.getContext("2d").drawImage(video,0,0);return new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.88));}
 $("startCamera").onclick=()=>start("count");$("stopCamera").onclick=()=>stop("count");$("captureCount").onclick=async()=>{if(!countStream)return;const b=await photo($("video"));const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="radiator-capture.jpg";a.click();URL.revokeObjectURL(u);};
 $("plus").onclick=()=>{count++;if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();};$("minus").onclick=()=>{count=Math.max(0,count-1);if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();};$("reset").onclick=()=>{if(confirm("شمارش جاری صفر شود؟")){count=0;aiCountBase=0;if(aiTracker)aiTracker.reset();renderCount();}};$("applyAdjust").onclick=()=>{let n=parseInt($("adjust").value,10);if(Number.isInteger(n)&&n>=0){count=n;if(aiLoopRunning&&aiTracker)aiCountBase=count-aiTracker.total;renderCount();}};
