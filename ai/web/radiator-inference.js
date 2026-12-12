@@ -151,11 +151,21 @@ export class RadiatorOnnxDetector {
     if (!ArrayBuffer.isView(output.data)) throw new Error("ONNX output data must be a typed numeric array.");
     if (output.data.length % 6 !== 0) throw new Error("Incompatible ONNX output: expected rows of 6 values (x1,y1,x2,y2,confidence,classId).");
     if (Array.isArray(output.dims) && output.dims.length) {
-      if (output.dims[output.dims.length - 1] !== 6) {
+      if (output.dims.length !== 3) {
+        throw new Error(`Incompatible ONNX output shape [${output.dims.join(",")}]: expected [1, maxDet, 6].`);
+      }
+      if (output.dims[2] !== 6) {
         throw new Error(`Incompatible ONNX output shape [${output.dims.join(",")}]: last dimension must be 6.`);
       }
-      if (output.dims.length >= 3 && output.dims[0] !== 1) {
+      if (output.dims[0] !== 1) {
         throw new Error(`Incompatible ONNX output batch size ${output.dims[0]}: expected 1.`);
+      }
+      if (!Number.isInteger(output.dims[1]) || output.dims[1] <= 0) {
+        throw new Error("Incompatible ONNX output: maxDet dimension must be a positive integer.");
+      }
+      const expectedValues = output.dims[0] * output.dims[1] * output.dims[2];
+      if (expectedValues !== output.data.length) {
+        throw new Error(`Incompatible ONNX output shape [${output.dims.join(",")}]: shape requires ${expectedValues} values but tensor contains ${output.data.length}.`);
       }
     }
 
