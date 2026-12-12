@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "ai/**"
+      - "app.js"
+      - "index.html"
+      - "style.css"
+      - "manifest.webmanifest"
+      - "sw.js"
       - ".github/workflows/ai-dataset-qa.yml"
   pull_request:
     paths:
