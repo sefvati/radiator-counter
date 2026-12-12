@@ -7,6 +7,18 @@ import argparse
 from pathlib import Path
 
 
+def validate_options(model_path: Path, data_path: Path, imgsz: int, batch: int) -> None:
+    """Fail early on invalid paths and inference dimensions."""
+    if not model_path.is_file():
+        raise SystemExit(f"Model checkpoint not found: {model_path}")
+    if not data_path.is_file():
+        raise SystemExit(f"Dataset YAML not found: {data_path}")
+    if imgsz < 32:
+        raise SystemExit("imgsz must be at least 32.")
+    if batch < 1:
+        raise SystemExit("batch must be at least 1.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, help="Trained best.pt checkpoint.")
@@ -19,10 +31,7 @@ def main() -> None:
 
     model_path = args.model.expanduser().resolve()
     data_path = args.data.expanduser().resolve()
-    if not model_path.is_file():
-        raise SystemExit(f"Model checkpoint not found: {model_path}")
-    if not data_path.is_file():
-        raise SystemExit(f"Dataset YAML not found: {data_path}")
+    validate_options(model_path, data_path, args.imgsz, args.batch)
 
     try:
         from ultralytics import YOLO
