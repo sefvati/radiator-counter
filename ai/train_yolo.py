@@ -52,19 +52,27 @@ def main() -> None:
     except (OSError, yaml.YAMLError) as exc:
         raise SystemExit(f"Could not read dataset YAML {data}: {exc}") from exc
 
+    if not isinstance(dataset_config, dict):
+        raise SystemExit("Dataset YAML must contain a mapping of dataset settings.")
     names = dataset_config.get("names")
-    if isinstance(names, dict):
-        normalized_names = [str(names[key]) for key in sorted(names, key=lambda item: int(item))]
-    elif isinstance(names, list):
-        normalized_names = [str(name) for name in names]
-    else:
+    try:
+        if isinstance(names, dict):
+            normalized_names = [
+                str(names[key]) for key in sorted(names, key=lambda item: int(item))
+            ]
+        elif isinstance(names, list):
+            normalized_names = [str(name) for name in names]
+        else:
+            normalized_names = []
+    except (TypeError, ValueError):
         normalized_names = []
     if len(normalized_names) != 1 or normalized_names[0].strip().lower() != "radiator":
         raise SystemExit(
             "Dataset YAML must define exactly one class named 'radiator' (class id 0)."
         )
 
-    dataset_root = Path(dataset_config.get("path", data.parent)).expanduser()
+    configured_root = dataset_config.get("path") or data.parent
+    dataset_root = Path(configured_root).expanduser()
     if not dataset_root.is_absolute():
         dataset_root = (data.parent / dataset_root).resolve()
     audit_report = data.parent / "dataset_audit_pretrain.json"
