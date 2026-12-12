@@ -14,6 +14,11 @@ on:
   pull_request:
     paths:
       - "ai/**"
+      - "app.js"
+      - "index.html"
+      - "style.css"
+      - "manifest.webmanifest"
+      - "sw.js"
       - ".github/workflows/ai-dataset-qa.yml"
 
 permissions:
