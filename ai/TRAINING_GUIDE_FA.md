@@ -89,7 +89,7 @@ python ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640
 python ai/export_onnx.py runs/radiator/train/weights/best.pt --imgsz 640 --precision fp16
 ```
 
-خروجی در `ai/artifacts/radiator_detector.onnx` قرار می‌گیرد. سپس:
+خروجی در `ai/artifacts/radiator_detector.onnx` قرار می‌گیرد. اسکریپت export بلافاصله پس از ساخت فایل، کنترل‌گر قرارداد وب را اجرا می‌کند و در صورت ناسازگاری، خروجی را برای انتشار رد می‌کند. سپس جزئیات مدل و سرعت خام را بررسی کنید:
 
 ```bash
 python ai/model_qa/inspect_model.py ai/artifacts/radiator_detector.onnx
