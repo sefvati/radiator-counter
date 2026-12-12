@@ -34,3 +34,5 @@ jobs:
         run: python -m unittest ai.model_qa.test_visualize_dataset -v
       - name: Test ONNX deployment contract
         run: python -m unittest ai.model_qa.test_check_onnx_contract -v
+      - name: Test YOLO validation guards
+        run: python -m unittest ai.test_validate_yolo -v
