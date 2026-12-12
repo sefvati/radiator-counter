@@ -26,13 +26,19 @@ def audit_split(root, split, class_count):
         "split": split, "images": 0, "positive_images": 0,
         "negative_images": 0, "images_with_valid_boxes": 0,
         "boxes": 0, "issues": [], "hashes": {},
+        "exact_duplicate_count": 0,
     }
     if not image_dir.is_dir():
         result["issues"].append(f"Missing directory: {image_dir}")
         return result
+    if not label_dir.is_dir():
+        result["issues"].append(f"Missing directory: {label_dir}")
+        return result
 
     images = sorted(p for p in image_dir.rglob("*") if p.suffix.lower() in IMAGE_EXTS)
     result["images"] = len(images)
+    image_relatives = {p.relative_to(image_dir).with_suffix(".txt") for p in images}
+
     for image_path in images:
         relative = image_path.relative_to(image_dir)
         label_path = (label_dir / relative).with_suffix(".txt")
@@ -47,13 +53,28 @@ def audit_split(root, split, class_count):
             continue
 
         digest = sha256(image_path)
-        result["hashes"][digest] = str(relative)
-        if not label_path.exists():
+        result["hashes"].setdefault(digest, []).append(str(relative))
+        if len(result["hashes"][digest]) == 2:
+            result["exact_duplicate_count"] += 1
+            result["issues"].append(
+                f"Exact duplicate images within {split}: "
+                f"{result['hashes'][digest][0]} / {relative}"
+            )
+
+        if not label_path.is_file():
             result["issues"].append(f"Missing label file: {label_path}")
             continue
 
-        lines = [line.strip() for line in label_path.read_text(encoding="utf-8").splitlines()
-                 if line.strip()]
+        try:
+            lines = [
+                line.strip()
+                for line in label_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        except (OSError, UnicodeError) as exc:
+            result["issues"].append(f"Unreadable label file {label_path}: {exc}")
+            continue
+
         if not lines:
             result["negative_images"] += 1
             continue
@@ -62,7 +83,9 @@ def audit_split(root, split, class_count):
         for line_no, line in enumerate(lines, 1):
             parts = line.split()
             if len(parts) != 5:
-                result["issues"].append(f"{label_path}:{line_no}: expected 5 values, got {len(parts)}")
+                result["issues"].append(
+                    f"{label_path}:{line_no}: expected 5 values, got {len(parts)}"
+                )
                 continue
             try:
                 cls = int(parts[0])
@@ -73,21 +96,34 @@ def audit_split(root, split, class_count):
 
             valid = True
             if cls < 0 or cls >= class_count:
-                result["issues"].append(f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}")
+                result["issues"].append(
+                    f"{label_path}:{line_no}: class id {cls} outside 0..{class_count-1}"
+                )
                 valid = False
             values = (x, y, w, h)
             if not all(math.isfinite(v) for v in values):
-                result["issues"].append(f"{label_path}:{line_no}: coordinates must be finite numbers")
+                result["issues"].append(
+                    f"{label_path}:{line_no}: coordinates must be finite numbers"
+                )
                 valid = False
             elif not all(0.0 <= v <= 1.0 for v in values):
-                result["issues"].append(f"{label_path}:{line_no}: normalized values must be within 0..1")
+                result["issues"].append(
+                    f"{label_path}:{line_no}: normalized values must be within 0..1"
+                )
                 valid = False
             if w <= 0 or h <= 0:
-                result["issues"].append(f"{label_path}:{line_no}: box width and height must be positive")
+                result["issues"].append(
+                    f"{label_path}:{line_no}: box width and height must be positive"
+                )
                 valid = False
             if all(math.isfinite(v) for v in values) and w > 0 and h > 0:
-                if x - w / 2 < -1e-6 or y - h / 2 < -1e-6 or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6:
-                    result["issues"].append(f"{label_path}:{line_no}: box extends outside image")
+                if (
+                    x - w / 2 < -1e-6 or y - h / 2 < -1e-6
+                    or x + w / 2 > 1 + 1e-6 or y + h / 2 > 1 + 1e-6
+                ):
+                    result["issues"].append(
+                        f"{label_path}:{line_no}: box extends outside image"
+                    )
                     valid = False
             if valid:
                 result["boxes"] += 1
@@ -96,8 +132,14 @@ def audit_split(root, split, class_count):
         if valid_boxes_in_image:
             result["images_with_valid_boxes"] += 1
 
+    for label_path in sorted(label_dir.rglob("*.txt")):
+        relative = label_path.relative_to(label_dir)
+        if relative not in image_relatives:
+            result["issues"].append(
+                f"Orphan label has no matching image: {label_path}"
+            )
+
     result["positive_images"] = result["images_with_valid_boxes"]
-    result["negative_images"] = result["negative_images"]
     return result
 
 
@@ -111,9 +153,12 @@ def main():
         parser.error("--classes must be >= 1")
 
     splits = [audit_split(args.dataset, name, args.classes) for name in ("train", "val")]
-    overlap = set(splits[0]["hashes"]) & set(splits[1]["hashes"])
+    train_hashes = set(splits[0]["hashes"])
+    val_hashes = set(splits[1]["hashes"])
+    overlap = train_hashes & val_hashes
     issues = [
-        f"Exact duplicate image appears in train and val: {splits[0]['hashes'][h]} / {splits[1]['hashes'][h]}"
+        f"Exact duplicate image appears in train and val: "
+        f"{splits[0]['hashes'][h][0]} / {splits[1]['hashes'][h][0]}"
         for h in sorted(overlap)
     ]
     issues.extend(issue for split in splits for issue in split["issues"])
@@ -133,31 +178,37 @@ def main():
         })
     total_images = sum(split["images"] for split in splits)
     total_boxes = sum(split["boxes"] for split in splits)
+    positive_images = sum(split["images_with_valid_boxes"] for split in splits)
     report = {
         "dataset": str(args.dataset),
         "class_count": args.classes,
         "splits": summary_splits,
         "totals": {
             "images": total_images,
-            "positive_images": sum(split["images_with_valid_boxes"] for split in splits),
+            "positive_images": positive_images,
             "negative_images": sum(split["negative_images"] for split in splits),
             "valid_boxes": total_boxes,
             "average_boxes_per_positive_image": (
-                round(total_boxes / sum(split["images_with_valid_boxes"] for split in splits), 3)
-                if sum(split["images_with_valid_boxes"] for split in splits) else 0
+                round(total_boxes / positive_images, 3) if positive_images else 0
             ),
         },
         "train_val_exact_duplicate_count": len(overlap),
+        "within_split_exact_duplicate_count": sum(
+            split["exact_duplicate_count"] for split in splits
+        ),
         "issues": issues,
         "ready_for_training": not issues,
         "note": (
-            "This checks file/label integrity and requires positive images in both splits; "
-            "it cannot verify that boxes correctly cover every radiator."
+            "This checks file/label integrity and exact duplicate images; "
+            "it cannot verify that boxes correctly cover every radiator or detect near-duplicates."
         ),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({k: v for k, v in report.items() if k != "issues"}, indent=2, ensure_ascii=False))
+    args.output.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(json.dumps({k: v for k, v in report.items() if k != "issues"},
+                     indent=2, ensure_ascii=False))
     print(f"Issues: {len(issues)} | report: {args.output}")
     raise SystemExit(1 if issues else 0)
 
