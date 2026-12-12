@@ -42,14 +42,22 @@ def main() -> None:
         "half": args.precision == "fp16",
     }
 
-    exported = Path(model.export(**options)).resolve()
+    exported = Path(model.export(**options)).expanduser().resolve()
+    if not exported.is_file() or exported.stat().st_size == 0:
+        raise SystemExit(f"Ultralytics did not produce a non-empty ONNX file: {exported}")
+
     output_dir = args.output.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     destination = output_dir / "radiator_detector.onnx"
     if exported != destination:
         shutil.copy2(exported, destination)
-    print(f"ONNX export created: {destination}")
+    if not destination.is_file() or destination.stat().st_size == 0:
+        raise SystemExit(f"ONNX export destination is missing or empty: {destination}")
+
+    print(f"ONNX export created: {destination} ({destination.stat().st_size} bytes)")
     checker = Path(__file__).parent / "model_qa" / "check_onnx_contract.py"
+    if not checker.is_file():
+        raise SystemExit(f"ONNX contract checker is missing: {checker}")
     print("Checking the exported file against the web inference contract...")
     check = subprocess.run([sys.executable, str(checker), str(destination), "--imgsz", str(args.imgsz)])
     if check.returncode != 0:
