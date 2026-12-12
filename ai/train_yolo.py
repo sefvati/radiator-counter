@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -31,11 +33,54 @@ def main() -> None:
     args = parse_args()
     if args.epochs < 1 or args.imgsz < 32 or args.batch < 1:
         raise SystemExit("epochs, batch and imgsz must be positive (imgsz >= 32).")
+    if args.workers < 0 or args.patience < 0:
+        raise SystemExit("workers and patience must be zero or greater.")
     data = args.data.expanduser().resolve()
     if not data.is_file():
         raise SystemExit(
             f"Dataset YAML not found: {data}\n"
             "Copy ai/dataset.yaml.example to ai/dataset.yaml and prepare ./dataset."
+        )
+
+    try:
+        import yaml
+    except ImportError as exc:
+        raise SystemExit("PyYAML is missing; install ai/requirements-train.txt first.") from exc
+
+    try:
+        dataset_config = yaml.safe_load(data.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise SystemExit(f"Could not read dataset YAML {data}: {exc}") from exc
+
+    names = dataset_config.get("names")
+    if isinstance(names, dict):
+        normalized_names = [str(names[key]) for key in sorted(names, key=lambda item: int(item))]
+    elif isinstance(names, list):
+        normalized_names = [str(name) for name in names]
+    else:
+        normalized_names = []
+    if len(normalized_names) != 1 or normalized_names[0].strip().lower() != "radiator":
+        raise SystemExit(
+            "Dataset YAML must define exactly one class named 'radiator' (class id 0)."
+        )
+
+    dataset_root = Path(dataset_config.get("path", data.parent)).expanduser()
+    if not dataset_root.is_absolute():
+        dataset_root = (data.parent / dataset_root).resolve()
+    audit_report = data.parent / "dataset_audit_pretrain.json"
+    audit_script = Path(__file__).parent / "model_qa" / "audit_dataset.py"
+    print(f"Auditing dataset before training: {dataset_root}")
+    audit = subprocess.run(
+        [
+            sys.executable, str(audit_script), str(dataset_root),
+            "--classes", "1", "--output", str(audit_report),
+        ],
+        check=False,
+    )
+    if audit.returncode != 0:
+        raise SystemExit(
+            f"Dataset audit failed (exit {audit.returncode}); training was not started. "
+            f"Review {audit_report} and fix all reported issues."
         )
 
     try:
