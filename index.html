@@ -9,7 +9,13 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>رادیاتور شمار</h1><p>تشخیص و شمارش زنده با دوربین</p></header>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="brand-copy"><div class="eyebrow">INDUSTRIAL VISION SYSTEM</div><h1>رادیاتور شمار</h1><p>سامانهٔ پایش و شمارش هوشمند خط تولید</p></div>
+    <div class="header-status"><i></i><span>نسخهٔ آزمایشی</span></div>
+  </div>
+</header>
 <main>
 <nav class="tabs">
 <button class="tab active" data-tab="countTab">شمارش زنده</button>
@@ -28,7 +34,7 @@
 </div>
 <div class="panel ai-panel">
 <h2>شمارش خودکار هوش مصنوعی</h2>
-<p>دوربین تصویر زنده را دریافت می‌کند و مدل تشخیص، رادیاتورها را بدون انتخاب یا بارگذاری عکس نمونه شناسایی می‌کند.</p>
+<p>تصویر زندهٔ خط تولید تحلیل می‌شود؛ هر رادیاتور پس از تشخیص و عبور از خط شمارش، فقط یک‌بار ثبت می‌شود. در زمان استفاده نیازی به بارگذاری عکس نیست.</p>
 <div class="line-settings"><label for="linePosition">محل خط شمارش: <output id="linePositionValue">۵۰٪</output></label><input id="linePosition" type="range" min="10" max="90" step="1" value="50"><label for="lineDirection">جهت شمارش</label><select id="lineDirection"><option value="both">هر دو جهت</option><option value="negative-to-positive">از بالا به پایین</option><option value="positive-to-negative">از پایین به بالا</option></select><p class="note">خط سبز محل ثبت عبور است. محل و جهت انتخابی در همین مرورگر ذخیره می‌شود.</p></div>
 <div class="ai-status" id="aiStatus" role="status">در حال بررسی مدل تشخیص خودکار…</div>
 <div class="ai-metrics" id="aiMetrics">تشخیص: — | ردیابی فعال: — | FPS واقعی: — | زمان پردازش: —</div>
@@ -69,7 +75,7 @@
 </div>
 </section>
 </main>
-<footer>نسخه آزمایشی · شمارش زنده با دوربین و مدل هوش مصنوعی</footer>
+<footer><span>RADIATOR COUNTER</span> · سامانهٔ آزمایشی پایش خط تولید</footer>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" crossorigin="anonymous"></script>
 <script src="app.js"></script>
 </body></html>
