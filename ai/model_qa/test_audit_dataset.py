@@ -40,7 +40,7 @@ class DatasetAuditTests(unittest.TestCase):
 
     def test_valid_box_and_empty_negative_label(self):
         self.add_positive("train")
-        self.add_image("train", "negative.jpg")
+        self.add_image("train", "negative.jpg", (90, 100, 110))
         self.add_label("train", "negative.jpg", "")
         result = audit_split(self.root, "train", 1)
         self.assertEqual(result["images"], 2)
@@ -127,7 +127,7 @@ class DatasetAuditTests(unittest.TestCase):
 
     def test_valid_dataset_reports_split_and_total_counts(self):
         self.add_positive("train")
-        self.add_image("train", "negative.jpg")
+        self.add_image("train", "negative.jpg", (90, 100, 110))
         self.add_label("train", "negative.jpg", "")
         self.add_positive("val", "val-positive.jpg", (80, 90, 100))
         output = self.root / "audit.json"
