@@ -4,8 +4,10 @@
  * Expected export: Ultralytics YOLO26 detect, ONNX, fixed NCHW input, nms=False.
  * Expected output: [1, maxDet, 6] rows: x1,y1,x2,y2,confidence,classId.
  *
- * The experimental main-page integration can load a user-selected ONNX file.
- * A real radiator-trained checkpoint and output verification are still required.
+ * The main page loads the published radiator model automatically from
+ * ai/artifacts/radiator_detector.onnx; no image or model selection is needed
+ * during normal counting. A real radiator-trained checkpoint and output
+ * verification are still required before automatic detection can operate.
  */
 
 export function decodeYolo26(output, options = {}) {
