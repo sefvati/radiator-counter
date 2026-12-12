@@ -97,6 +97,20 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(report["train_val_exact_duplicate_count"], 1)
         self.assertFalse(report["ready_for_training"])
 
+    def test_within_split_duplicates_and_orphan_labels_are_reported(self):
+        self.add_positive("train", "first.jpg")
+        first = self.root / "images" / "train" / "first.jpg"
+        duplicate = self.root / "images" / "train" / "duplicate.jpg"
+        duplicate.write_bytes(first.read_bytes())
+        self.add_label("train", "duplicate.jpg", "0 0.5 0.5 0.4 0.4\\n")
+        self.add_label("train", "missing-image.jpg", "0 0.5 0.5 0.4 0.4\\n")
+        result = audit_split(self.root, "train", 1)
+        self.assertEqual(result["exact_duplicate_count"], 1)
+        self.assertTrue(any("Exact duplicate images within train" in issue
+                            for issue in result["issues"]))
+        self.assertTrue(any("Orphan label has no matching image" in issue
+                            for issue in result["issues"]))
+
     def test_all_negative_validation_split_blocks_training(self):
         self.add_positive("train")
         self.add_image("val", "negative.jpg")
