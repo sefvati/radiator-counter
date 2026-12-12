@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -47,8 +49,16 @@ def main() -> None:
     if exported != destination:
         shutil.copy2(exported, destination)
     print(f"ONNX export created: {destination}")
-    print("Export alone does not prove browser decoder compatibility or mobile performance.")
-    print("Run the model QA scripts and test the exact preprocessing/decoder before deployment.")
+    checker = Path(__file__).parent / "model_qa" / "check_onnx_contract.py"
+    print("Checking the exported file against the web inference contract...")
+    check = subprocess.run([sys.executable, str(checker), str(destination), "--imgsz", str(args.imgsz)])
+    if check.returncode != 0:
+        raise SystemExit(
+            "The ONNX file does not satisfy the current web inference contract. "
+            "Do not deploy it; review the checker output and use a compatible export."
+        )
+    print("ONNX deployment contract passed.")
+    print("Contract compatibility does not prove detection accuracy or mobile performance.")
 
 
 if __name__ == "__main__":
