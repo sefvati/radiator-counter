@@ -4,11 +4,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "ai/model_qa/**"
+      - "ai/**"
       - ".github/workflows/ai-dataset-qa.yml"
   pull_request:
     paths:
-      - "ai/model_qa/**"
+      - "ai/**"
       - ".github/workflows/ai-dataset-qa.yml"
 
 permissions:
