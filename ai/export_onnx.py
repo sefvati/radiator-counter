@@ -37,7 +37,7 @@ def main() -> None:
         "dynamic": False,
         "simplify": False,
         "nms": False,
-        "quantize": 16 if args.precision == "fp16" else 32,
+        "half": args.precision == "fp16",
     }
 
     exported = Path(model.export(**options)).resolve()
