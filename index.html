@@ -4,16 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123047">
-<title>رادیاتور شمار - نسخه آزمایشی AI</title>
+<title>رادیاتور شمار - شمارش زنده</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>رادیاتور شمار</h1><p>نسخه آزمایشی · تشخیص هوشمند رادیاتور</p></header>
+<header><h1>رادیاتور شمار</h1><p>تشخیص و شمارش زنده با دوربین</p></header>
 <main>
 <nav class="tabs">
-<button class="tab active" data-tab="countTab">شمارش</button>
-<button class="tab" data-tab="datasetTab">آماده‌سازی هوش مصنوعی</button>
+<button class="tab active" data-tab="countTab">شمارش زنده</button>
 <button class="tab" data-tab="historyTab">گزارش‌ها</button>
 </nav>
 
@@ -21,22 +20,20 @@
 <div class="panel">
 <label for="operation">نوع عملیات</label>
 <select id="operation"><option>ورودی کوره</option><option>بسته‌بندی</option><option>شمارش عمومی</option></select>
-<div class="camera-wrap"><video id="video" autoplay playsinline muted></video><canvas id="aiOverlay"></canvas><div id="cameraHint">برای شروع دوربین را فعال کنید.</div></div>
+<div class="camera-wrap"><video id="video" autoplay playsinline muted></video><canvas id="aiOverlay"></canvas><div id="cameraHint">برای شروع شمارش زنده، دوربین را فعال کنید.</div></div>
 <div class="actions">
 <button id="startCamera">فعال‌سازی دوربین</button>
 <button id="captureCount" class="secondary" disabled>گرفتن عکس</button>
 <button id="stopCamera" class="secondary" disabled>خاموش کردن</button>
 </div>
 <div class="panel ai-panel">
-<h2>تشخیص و شمارش خودکار آزمایشی</h2>
-<p>فایل مدل آموزش‌دیده ONNX را انتخاب کنید. پس از بارگذاری مدل و روشن بودن دوربین، تشخیص به‌صورت پیوسته انجام می‌شود.</p>
+<h2>شمارش خودکار هوش مصنوعی</h2>
+<p>دوربین تصویر زنده را دریافت می‌کند و مدل تشخیص، رادیاتورها را بدون انتخاب یا بارگذاری عکس نمونه شناسایی می‌کند.</p>
 <div class="line-settings"><label for="linePosition">محل خط شمارش: <output id="linePositionValue">۵۰٪</output></label><input id="linePosition" type="range" min="10" max="90" step="1" value="50"><label for="lineDirection">جهت شمارش</label><select id="lineDirection"><option value="both">هر دو جهت</option><option value="negative-to-positive">از بالا به پایین</option><option value="positive-to-negative">از پایین به بالا</option></select><p class="note">خط سبز محل ثبت عبور است. محل و جهت انتخابی در همین مرورگر ذخیره می‌شود.</p></div>
-<label for="modelFile">مدل رادیاتور (ONNX)</label>
-<input id="modelFile" type="file" accept=".onnx,application/octet-stream">
-<div class="ai-status" id="aiStatus" role="status">مدلی بارگذاری نشده است؛ شمارش خودکار فعال نیست.</div>
+<div class="ai-status" id="aiStatus" role="status">در حال بررسی مدل تشخیص خودکار…</div>
 <div class="ai-metrics" id="aiMetrics">تشخیص: — | ردیابی فعال: — | FPS واقعی: — | زمان پردازش: —</div>
 <button id="stopAi" class="secondary full" disabled>توقف تشخیص هوش مصنوعی</button>
-<p class="note">مدل باید با قرارداد YOLO26، ورودی 640×640 و خروجی NMS غیرفعال (x1,y1,x2,y2,confidence,class_id) صادر شده باشد. مدل اختصاصی رادیاتور هنوز در مخزن موجود نیست؛ این بخش فقط پس از انتخاب مدل سازگار فعال می‌شود.</p>
+<p class="note">برای شمارش واقعی، مدل اختصاصی آموزش‌دیده رادیاتور باید در مسیر ai/artifacts/radiator_detector.onnx قرار گیرد. پس از انتشار مدل، برنامه آن را خودکار بارگذاری می‌کند؛ در زمان استفاده هیچ عکس نمونه‌ای لازم نیست.</p>
 </div>
 </div>
 <div class="panel centered">
@@ -51,33 +48,16 @@
 </div>
 </section>
 
-<section id="datasetTab" class="tabpage">
+<section id="datasetTab" class="tabpage" hidden>
 <div class="panel">
-<h2>جمع‌آوری تصاویر رادیاتور</h2>
-<p>برای آموزش مدل اختصاصی، از رادیاتورها در حالت‌های مختلف عکس بگیرید: ایستاده، خوابیده، کنار هم، روی نوار نقاله و با زاویه‌های متفاوت.</p>
+<h2>آرشیو داده‌های آموزشی (بخش داخلی)</h2>
+<p>این بخش برای استفاده عادی شمارش زنده لازم نیست.</p>
 <div class="camera-wrap"><video id="datasetVideo" autoplay playsinline muted></video><div id="datasetHint">دوربین را برای ثبت نمونه فعال کنید.</div></div>
-<div class="actions">
-<button id="datasetCamera">فعال‌سازی دوربین</button>
-<button id="addSample" class="secondary" disabled>ثبت تصویر نمونه</button>
-<button id="datasetStop" class="secondary" disabled>خاموش کردن</button>
-</div>
+<div class="actions"><button id="datasetCamera">فعال‌سازی دوربین</button><button id="addSample" class="secondary" disabled>ثبت تصویر نمونه</button><button id="datasetStop" class="secondary" disabled>خاموش کردن</button></div>
 <label for="sampleType">وضعیت نمونه</label>
 <select id="sampleType"><option>رادیاتور ایستاده</option><option>رادیاتور خوابیده</option><option>چند رادیاتور کنار هم</option><option>روی نوار نقاله</option><option>ورودی کوره</option><option>بسته‌بندی</option><option>سایر حالت‌ها</option></select>
-<p id="sampleCount" class="sample-count">۰ تصویر در آرشیو نمونه‌ها</p>
-<div id="sampleList" class="sample-list"></div>
-<button id="exportDataset" class="full">خروجی آرشیو نمونه‌ها (ZIP)</button>
-<button id="clearDataset" class="danger full">پاک کردن آرشیو نمونه‌ها</button>
-</div>
-<div class="panel">
-<h2>راهنمای جمع‌آوری داده</h2>
-<ul>
-<li>در هر عکس تا حد امکان تمام بدنه رادیاتور دیده شود.</li>
-<li>از فاصله‌ها و زاویه‌های مختلف عکس بگیرید.</li>
-<li>عکس تار یا خیلی تاریک ثبت نکنید.</li>
-<li>اگر چند رادیاتور کنار هم هستند، همه در کادر باشند.</li>
-<li>برای شمارش روی نوار نقاله، از چند لحظه و فاصله متفاوت نمونه تهیه کنید.</li>
-</ul>
-<p class="note">تصاویر فقط در حافظه همین مرورگر ذخیره می‌شوند. خروجی ZIP را در جای امن نگه دارید؛ پاک کردن داده‌های مرورگر ممکن است آرشیو را حذف کند.</p>
+<p id="sampleCount" class="sample-count">۰ تصویر در آرشیو نمونه‌ها</p><div id="sampleList" class="sample-list"></div>
+<button id="exportDataset" class="full">خروجی آرشیو نمونه‌ها (ZIP)</button><button id="clearDataset" class="danger full">پاک کردن آرشیو نمونه‌ها</button>
 </div>
 </section>
 
@@ -89,7 +69,7 @@
 </div>
 </section>
 </main>
-<footer>نسخه آزمایشی · شمارش خودکار نیازمند مدل آموزش‌دیده است.</footer>
+<footer>نسخه آزمایشی · شمارش زنده با دوربین و مدل هوش مصنوعی</footer>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" crossorigin="anonymous"></script>
 <script src="app.js"></script>
 </body></html>
